@@ -2,8 +2,8 @@
 
 Local: builds markdown tables (block markers `<!-- BEGIN:<key> -->...<!-- END:<key> -->`) and inline numbers
 (`<!--n:<key>-->value<!--/n-->`) and PNG figures, then rewrites README.md, reports/*.md and paper/paper.md.
-Global: `uv run python -m pacneuron.pipeline --phase report` is the single command that refreshes all marked numbers;
-analysis phases only write JSON. Not produced here: videos (`videos` phase), paper.pdf (scripts/build_paper.py), and
+Global: `uv run python -m pacneuron.pipeline --phase report` is the single command that refreshes all marked numbers
+and the summary figures (architecture diagram, score graph, X/Twitter card, poster); analysis phases only write JSON. Not produced here: videos (`videos` phase), paper.pdf (scripts/build_paper.py), and
 the hand-written numbers of the frozen preregistration files. Occlusion overlays need DATA_DIR/analysis/topframe_*.npy.
 """
 
@@ -16,6 +16,7 @@ import numpy as np
 
 from pacneuron import viz
 from pacneuron.config import DATA_DIR, FIGURES_DIR, MODELS, REPO_ROOT, RESULTS_DIR
+from pacneuron.steer import spec_name
 
 NL = chr(10)  # newline joiner for markdown tables
 NAMES = {"agent": "trained agent (fc units)", "random_dirs": "random directions (control a)",
@@ -311,6 +312,120 @@ def _h3_strength_note() -> str:
             "open-loop perturbations; beating them does not show that the effect is specific to that channel's content.")
 
 
+# ------------------------------------------------------------------------------------- summary figures
+REPO_URL = "github.com/BurnyCoder/pacman-reinforcement-learning-neuron-mechanistic-interpretability"
+AUTHOR = 'Libor "Burny" Burian · Hypercurious Lab'
+
+
+def _return_rows() -> list[dict]:
+    """Game-score effect of every frozen candidate of every agent (confirm_<agent>.json, paired held-out games)."""
+    rows = []
+    for spec in MODELS.values():
+        for r in (_load(f"confirm_{spec.name}") or {"candidates": []})["candidates"]:
+            e = r["effects"]["return"]
+            rows.append({"agent": spec.name, "label": spec_name(r["spec"]), "base": e["base_mean"], "arm": e["arm_mean"],
+                         "delta": e["delta"], "ci": e["ci"], "n": e["n"]})
+    return rows
+
+
+def summary_figures(nums: dict[str, str]) -> None:
+    """Architecture diagram, score graph, X/Twitter summary card and conference poster. Every number they show
+    comes from results/*.json, through `nums` or the loaded result files (no hand-typed results)."""
+    viz.architecture_diagram(FIGURES_DIR / "architecture.png")
+    rows = _return_rows()
+    h1, conf = _load("h1_appo_1111"), _load("confirm_appo_1111")
+    if not (rows and h1 and conf):
+        return
+    viz.returns_bars(rows, FIGURES_DIR / "returns_all_agents.png")
+    c3 = next(r for r in conf["candidates"] if r["spec"]["site"] == "conv3")  # the frozen conv3 candidate
+    fc = next(r for r in conf["candidates"] if r["spec"]["site"] == "fc")  # the frozen fc candidate
+    k3, k4 = f"appo_1111:{c3['name']}", f"appo_1111:{fc['name']}"
+    rule3 = nums[f"h3:{c3['name']}"]  # replication verdict of the conv3 selection rule
+    rule4 = nums[f"h3:{fc['name']}"]  # replication verdict of the fc selection rule
+    e3 = c3["effects"][c3["metric"]]
+    sets = h1["sets"]
+    verdicts = ", ".join(f"{s.name[5:]} {nums[f'{s.name}:h1_verdict']}" for s in MODELS.values())
+    card = {
+        "title": "Are an RL agent's neurons \"already clean\"? Can single units steer it?",
+        "subtitle": "Three Ms. Pac-Man agents trained on game reward only · RAM ground truth · preregistered tests on "
+                    "held-out games",
+        "titles": ["Labels: almost no neuron has one main job (agent 1111, held-out)",
+                   "Steering: one conv3 unit passes the preregistered test",
+                   "...but no intervention is clean: every one lowers the score"],
+        "h1": {"labels": ["trained agent", "random directions", "non-neg. mixtures", "untrained network"],
+               "values": [sets[k]["clean_frac"] for k in NAMES], "ci": [sets[k]["ci"] for k in NAMES],
+               "caption": f"H1 (agent vs random directions): {verdicts}. Exploratory: a place × heading lookup gives a "
+                          f"median R² of {nums['appo_1111:place_heading_median']} per neuron, the best single feature "
+                          f"{nums['appo_1111:median_best_disc']}."},
+        "steer": {"label": spec_name(c3["spec"]), "delta": e3["delta"], "ci": e3["ci"], "null": c3["null_deltas"],
+                  "q95": c3["sign"] * c3["null_q95_signed"], "xlabel": "Δ approach toward the cell's target node",
+                  "caption": f"Approach {nums[f'{k3}:base']} → {nums[f'{k3}:arm']}, Holm p {nums[f'{k3}:p']} "
+                             f"(permutation floor); larger than all {nums[f'{k3}:null_n']} other channels at that cell. "
+                             f"The frozen selection rule {rule3} in agents 2222 and 3333."},
+        "returns": {"labels": [f"{r['agent'][5:]} {r['label']}" for r in rows], "delta": [r["delta"] for r in rows],
+                    "ci": [r["ci"] for r in rows],
+                    "caption": f"Post hoc, the conv3 effect is not local: the steered cell's drop ranks "
+                               f"{nums[f'{k3}:spec_rank']} cells, and the patch is the strongest perturbation at its "
+                               f"cell (KL rank {nums[f'{k3}:spec_kl_rank']})."},
+        "footer": f"{AUTHOR} · {REPO_URL}"}
+    viz.summary_card(card, FIGURES_DIR / "summary_card.png")
+    f = FIGURES_DIR
+    viz.poster({
+        "title": "Ms. Pac-Man neuron microscope: are reward-trained RL neurons \"already clean\", and can single units "
+                 "steer the agent?",
+        "authors": AUTHOR,
+        "footer": f"Code, paper, microscope: {REPO_URL} · Hugging Face: {nums.get('hf_collection', '')}",
+        "columns": [
+            [{"heading": "Question", "text": [
+                "Goodfire argues that trained networks' neurons are already largely interpretable (\"one main job\" "
+                "per neuron pole). Does that hold for an agent that learned Atari Ms. Pac-Man from game reward only?",
+                "Atari RAM gives the exact game state, so each neuron can be compared with ground truth, and steering "
+                "can be tested causally in closed-loop play."]},
+             {"heading": "Method", "text": [
+                 "Three public Sample Factory APPO agents (seeds 1111, 2222, 3333), rebuilt in plain PyTorch: "
+                 f"observations bit-exact, logits within {nums['fid_logit']} on CPU.",
+                 "Audit (H1): out-of-sample R² of every alive fc neuron from 40 RAM features, single vs all; controls: "
+                 "random directions, non-negative unit mixtures, an untrained network.",
+                 "Steering (H2): frozen candidates on held-out games, paired by seed with the unsteered baseline and "
+                 "compared with null units given the same edit. Replication (H3): frozen selection rules on agents "
+                 "2222 and 3333. All preregistered."], "image": f / "architecture.png"}],
+            [{"heading": "H1: is each neuron \"one job\"?", "text": [
+                f"One-job fraction (held-out, agent 1111): agent {nums['appo_1111:h1_agent']}, random directions "
+                f"{nums['appo_1111:h1_random_dirs']}, untrained network {nums['appo_1111:h1_untrained']}.",
+                f"H1: {verdicts}. The 1111 pass rests on {nums['appo_1111:h1_n_clean:agent']} neurons.",
+                f"Exploratory: place × heading explains a median R² of {nums['appo_1111:place_heading_median']}; "
+                f"gradient boosting on all features {nums['appo_1111:median_all_disc']}. Neurons are well explained by "
+                "game state, just not by one variable."], "image": f / "clean_fraction_appo_1111.png"},
+             {"heading": "Not \"already clean\" for this agent", "text": [
+                 "Random directions in the same layer are about as (un)clean, and the untrained network scores higher "
+                 f"because its one-job units follow the maze ({nums['appo_1111:clean_feat:untrained']})."],
+              "image": f / "r2_scatter_appo_1111.png"}],
+            [{"heading": "H2: one conv3 unit passes", "text": [
+                f"Setting {spec_name(c3['spec'])} to its p99 lowers approach toward that cell's target node: "
+                f"{nums[f'{k3}:base']} → {nums[f'{k3}:arm']}, Holm p {nums[f'{k3}:p']}, beyond all "
+                f"{nums[f'{k3}:null_n']} null channels.",
+                f"Zero-ablating fc {fc['spec']['units'][0]} cuts \"move up toward an edible ghost\" {nums[f'{k4}:sec']}, but its "
+                f"preregistered metric (ghosts per pill) {nums[f'{k4}:base']} → {nums[f'{k4}:arm']} fails."],
+              "image": f / f"steer_appo_1111_{c3['name']}.png"},
+             {"heading": "...but the effect is not local", "text": [
+                 f"Post hoc: the steered cell's drop ranks {nums[f'{k3}:spec_rank']} cells; the agent vacates the "
+                 f"{nums[f'{k3}:spec_vacated']}, not the steered quadrant; open-loop KL rank "
+                 f"{nums[f'{k3}:spec_kl_rank']}."], "image": f / f"specificity_appo_1111_{c3['name']}.png"}],
+            [{"heading": "H3: replication", "text": [
+                f"Most-repelling-patch rule: {rule3}. Ghost-hunting ablation rule: {rule4}.",
+                "Only agent 3333 clearly leaves the steered region (right third of the maze "
+                f"{nums['appo_3333:c3_ch46_cell56:spec_region:right_third']})."],
+              "image": f / "specificity_appo_3333_c3_ch46_cell56.png", "max_h": 0.24},
+             {"heading": "Side effects", "text": ["Every frozen intervention lowers the game score."],
+              "image": f / "returns_all_agents.png"},
+             {"heading": "Takeaways", "text": [
+                 "Single game facts are not how these neurons are organised; one-job counts against a feature "
+                 "dictionary are a weak proxy for meaningful selectivity.",
+                 "Beating matched null units is necessary but not sufficient: the passing patch is also the "
+                 "strongest perturbation at its cell."]}]]},
+        FIGURES_DIR / "poster.png")
+
+
 # ------------------------------------------------------------------------------------------------- driver
 def generate() -> None:
     blocks: dict[str, str] = {"models": models_table()}
@@ -551,6 +666,7 @@ def generate() -> None:
         "< 0.05 after a further Holm correction over the two agents (preregistration §7, \"Holm over seeds\"). "
         "Preregistration §7 defines H3 only for candidates that passed H2; fc 453 failed H2 in agent 1111, so the "
         "fc-ablation rule's replication is exploratory. " + p_floor_note(2) + _h3_strength_note())
+    summary_figures(nums)
     for path in _targets():
         if path.exists():
             text = path.read_text(encoding="utf-8")

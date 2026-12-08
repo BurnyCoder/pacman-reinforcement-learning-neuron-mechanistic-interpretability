@@ -227,3 +227,269 @@ def occlusion_overlay(frame: np.ndarray, occ: np.ndarray, path: Path, title: str
     ax.set_title(title + "\nocclusion map: mean over the unit's 50 top states,\ndrawn on its top state", loc="left",
                  fontsize=9)
     save(fig, path)
+
+
+# ------------------------------------------------------------------------------ summary figures (README, paper, poster)
+PALE = "#dbe8f8"  # pale blue box fill (tint of SERIES[0])
+PEACH = "#fbe1d6"  # pale orange box fill (tint of SERIES[1]): marks the intervention sites
+
+
+def _box(ax, x: float, y: float, w: float, h: float, text: str, fc: str = PALE, ec: str | None = None,
+         fs: float = 8.5, weight: str = "normal") -> None:
+    """Rounded box centred at (x, y) in data units with centred multi-line text (FancyBboxPatch, matplotlib docs:
+    https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.FancyBboxPatch.html)."""
+    from matplotlib.patches import FancyBboxPatch
+    ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h, boxstyle="round,pad=0.02,rounding_size=0.08",
+                                fc=fc, ec=ec or BASE, lw=1.4))
+    ax.text(x, y, text, ha="center", va="center", fontsize=fs, weight=weight, color=INK, linespacing=1.35)
+
+
+def _arrow(ax, p: tuple, q: tuple, color: str = INK2, ls: str = "-", text: str | None = None, rad: float = 0.0,
+           dy: float = 0.13) -> None:
+    """Arrow p -> q (annotate with arrowprops), optionally labelled at its midpoint."""
+    ax.annotate("", xy=q, xytext=p, arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.3, "ls": ls,
+                                                 "connectionstyle": f"arc3,rad={rad}", "shrinkA": 1, "shrinkB": 1})
+    if text:
+        ax.text((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + dy, text, ha="center", va="center", fontsize=7, color=color)
+
+
+def architecture_diagram(path: Path) -> None:
+    """Paper-style diagram: the agent's network (layer shapes and conv hyperparameters read from a forward pass of
+    `model.SFActorCritic`, not typed by hand), the closed control loop with the Atari emulator, and the study around
+    it: RAM ground truth -> audit of fc units (H1); interventions on conv3 cells / fc units -> paired steering games
+    (H2, H3)."""
+    import torch
+
+    from pacneuron.config import STICKY
+    from pacneuron.model import SFActorCritic
+    m = SFActorCritic()
+    with torch.no_grad():
+        out = m(torch.zeros(1, 4, 84, 84, dtype=torch.uint8))  # shapes only: weights are irrelevant here
+    frames = m.conv1.in_channels
+
+    def conv_text(k: str) -> str:
+        c = getattr(m, k)
+        return (f"{k} + ReLU\n{c.out_channels} filters {c.kernel_size[0]}×{c.kernel_size[1]}\nstride {c.stride[0]}\n"
+                f"→ {'×'.join(map(str, out[k].shape[1:]))}")
+
+    style()
+    fig, ax = plt.subplots(figsize=(13, 5.6))
+    ax.set_xlim(0, 13)
+    ax.set_ylim(0.2, 5.6)
+    ax.axis("off")
+    y, hh = 3.55, 1.35  # network row: centre and box height
+    net = {"env": (1.0, 1.75), "obs": (2.95, 1.75), "conv1": (4.75, 1.45), "conv2": (6.35, 1.45),
+           "conv3": (8.1, 1.8), "fc": (9.9, 1.45)}  # name: (centre x, width)
+    _box(ax, net["env"][0], y, net["env"][1], hh, f"Atari Ms. Pac-Man\n(ALE emulator,\nsticky actions\np = {STICKY})",
+         fc=SURF)
+    _box(ax, net["obs"][0], y, net["obs"][1], hh, f"observation\n{frames}×84×84 grayscale\n({frames} stacked frames)")
+    for k in ("conv1", "conv2"):
+        _box(ax, net[k][0], y, net[k][1], hh, conv_text(k))
+    _box(ax, net["conv3"][0], y, net["conv3"][1], hh, conv_text("conv3") + "\n(channel × 7×7 cells)", fc=PEACH,
+         ec=SERIES[1])
+    _box(ax, net["fc"][0], y, net["fc"][1], hh, f"fc + ReLU\n{out['fc'].shape[1]} units\n(the audited\nneurons)",
+         fc=PEACH, ec=SERIES[1])
+    hx = 11.85  # policy / value heads
+    _box(ax, hx, y + 0.42, 1.55, 0.62, f"policy\n{out['logits'].shape[1]} action logits", fs=8)
+    _box(ax, hx, y - 0.42, 1.55, 0.62, "value (critic)", fs=8)
+    order = list(net)
+    for a, b in zip(order, order[1:]):  # left-to-right data flow between adjacent boxes
+        _arrow(ax, (net[a][0] + net[a][1] / 2, y), (net[b][0] - net[b][1] / 2, y))
+    fr = net["fc"][0] + net["fc"][1] / 2
+    _arrow(ax, (fr, y + 0.12), (hx - 0.78, y + 0.42))
+    _arrow(ax, (fr, y - 0.12), (hx - 0.78, y - 0.42))
+    top = 5.2  # closed loop: the sampled action goes back to the emulator
+    ax.plot([hx, hx, net["env"][0], net["env"][0]], [y + 0.73, top, top, y + hh / 2 + 0.2], color=INK2, lw=1.3)
+    _arrow(ax, (net["env"][0], y + hh / 2 + 0.22), (net["env"][0], y + hh / 2 + 0.01))
+    ax.text(6.4, top + 0.15, "action sampled from the policy (per-game random seed) → next frame: closed-loop play",
+            ha="center", fontsize=8.5, color=INK2)
+    yb, hb = 1.15, 1.35  # study row
+    _box(ax, 1.95, yb, 3.7, hb, "console RAM (128 bytes) → exact game state:\npositions, edible ghosts, pellets,\n"
+         "power pills, maze lattice graph\n(ground truth for the labels)", fc=SURF)
+    _box(ax, 6.0, yb, 3.9, hb, "audit (H1): out-of-sample R² of each unit\nfrom single features vs all features;\n"
+         "controls: random directions, unit mixtures,\nuntrained network", fc=PALE)
+    _box(ax, 10.65, yb, 4.3, hb, "steering (H2, H3): ablate or clamp one fc unit,\nor set one conv3 (channel, cell); "
+         "games paired\nby seed with the unsteered baseline and\ncompared with null units given the same edit",
+         fc=PEACH, ec=SERIES[1])
+    _arrow(ax, (net["env"][0], y - hh / 2), (net["env"][0], yb + hb / 2))
+    ax.text(net["env"][0] + 0.08, (y + yb) / 2, "RAM", fontsize=7.5, color=INK2)
+    _arrow(ax, (3.8, yb), (4.05, yb))
+    _arrow(ax, (net["fc"][0] - 0.3, y - hh / 2), (7.2, yb + hb / 2), rad=-0.15)
+    ax.text(7.75, 2.38, "fc activations\n(recorded games)", fontsize=7.5, color=INK2, ha="right")
+    _arrow(ax, (9.35, yb + hb / 2), (net["conv3"][0] + 0.2, y - hh / 2), color=SERIES[1], ls="--")
+    _arrow(ax, (10.6, yb + hb / 2), (net["fc"][0] + 0.35, y - hh / 2), color=SERIES[1], ls="--")
+    ax.text(8.8, 2.05, "patch", fontsize=8, color=SERIES[1], ha="right")
+    ax.text(10.55, 2.3, "ablate / clamp", fontsize=8, color=SERIES[1])
+    ax.text(0.1, 0.25, "Orange: sites where the study intervenes. The agents are three public Sample Factory APPO "
+            "checkpoints trained on game reward only; nothing is trained in this repository.", fontsize=8, color=INK2)
+    save(fig, path)
+
+
+def returns_bars(rows: list[dict], path: Path) -> None:
+    """Game score (unclipped return per game) of the unsteered baseline vs each steered arm, for every frozen
+    candidate of every agent. Left: the two means on the same games (paired by seed); right: the paired difference
+    with its 95% bootstrap CI. Each row: agent, label, base, arm, delta, ci, n."""
+    style()
+    k = len(rows)
+    fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(10.5, 0.75 + 0.42 * k), sharey=True,
+                                   gridspec_kw={"width_ratios": [1.15, 1]})
+    yy = np.arange(k)[::-1]
+    for yi, r in zip(yy, rows):
+        ax0.plot([r["base"], r["arm"]], [yi, yi], color=BASE, lw=2, zorder=1)
+        ax0.scatter([r["base"]], [yi], color=MUTED, s=36, zorder=2, label="baseline (unsteered)" if yi == yy[0] else None)
+        ax0.scatter([r["arm"]], [yi], color=SERIES[1], s=36, zorder=3, label="steered" if yi == yy[0] else None)
+        lo, hi = r["ci"]
+        ax1.plot([lo, hi], [yi, yi], color=SERIES[1], lw=2)
+        ax1.scatter([r["delta"]], [yi], color=SERIES[1], s=36, zorder=3, edgecolors=SURF, linewidths=1.2)
+        ax1.text(hi, yi + 0.22, f"{r['delta']:+.0f} [{lo:+.0f}, {hi:+.0f}]", fontsize=7, color=INK2, ha="right")
+    ax0.set_yticks(yy, [f"{r['agent']}: {r['label']}" for r in rows])
+    ax0.set_xlabel(f"mean game score ({rows[0]['n']} held-out games per arm, same seeds)")
+    ax0.set_xlim(0, None)
+    ax0.legend(loc="lower left", fontsize=8, frameon=True, facecolor=SURF, edgecolor="none")
+    ax1.axvline(0, color=INK2, lw=1)
+    ax1.set_xlabel("Δ score, steered − baseline (95% CI, paired by game seed)")
+    for a in (ax0, ax1):
+        a.grid(axis="y", visible=False)
+    fig.suptitle("Every frozen intervention lowers the game score (held-out games)", x=0.01, ha="left",
+                 fontweight="bold", fontsize=10)
+    save(fig, path)
+
+
+def _wrap(text: str, width: int) -> str:
+    import textwrap
+    return "\n".join(textwrap.wrap(text, width))
+
+
+def summary_card(card: dict, path: Path) -> None:
+    """One-image summary for an X/Twitter post, 1600×900 px (16:9, the in-stream size most posting guides
+    recommend). Three panels: one-job fraction vs controls, the passing steering candidate vs its null units, and
+    the score change of every intervention. All numbers arrive in `card` from `report.generate()`."""
+    style()
+    fig = plt.figure(figsize=(16, 9))
+    fig.text(0.03, 0.95, card["title"], fontsize=27, weight="bold", va="top")
+    fig.text(0.03, 0.875, card["subtitle"], fontsize=15, color=INK2, va="top")
+    cols = [0.03, 0.36, 0.69]  # left edge of each column (panel title, tick labels, caption)
+    axes = [fig.add_axes(r) for r in ([0.125, 0.27, 0.2, 0.43], [0.465, 0.27, 0.19, 0.43], [0.815, 0.27, 0.165, 0.43])]
+    for ax, x, ttl in zip(axes, cols, card["titles"]):
+        fig.text(x, 0.79, _wrap(ttl, 36), fontsize=15, weight="bold", va="top")
+        ax.tick_params(labelsize=11)
+        ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
+    h1 = card["h1"]
+    yy = np.arange(len(h1["values"]))[::-1]
+    axes[0].barh(yy, h1["values"], color=[SERIES[0]] + [MUTED] * (len(yy) - 1), height=0.55)
+    for yi, (lo, hi), v in zip(yy, h1["ci"], h1["values"]):
+        axes[0].plot([lo, hi], [yi, yi], color=INK, lw=1.2)
+        axes[0].text(max(v, hi) * 1.04 + 1e-4, yi, f"{100 * v:.1f}%", va="center", fontsize=11, color=INK2)
+    axes[0].set_yticks(yy, h1["labels"])
+    axes[0].set_xlim(0, max(1e-3, max(hi for _, hi in h1["ci"])) * 1.35)
+    axes[0].xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
+    axes[0].set_xlabel("neurons (or directions) with one main job", fontsize=11)
+    st = card["steer"]
+    null = np.asarray(st["null"], float)
+    axes[1].scatter(null, np.random.default_rng(0).uniform(-0.15, 0.15, len(null)), s=22, color=MUTED, alpha=0.7)
+    axes[1].plot([st["q95"]] * 2, [-0.4, 1.4], color=INK2, ls="--", lw=1.2)
+    axes[1].text(st["q95"], 1.45, "null 95th pct", fontsize=9.5, color=INK2, ha="center")
+    axes[1].plot(st["ci"], [1, 1], color=SERIES[0], lw=3)
+    axes[1].scatter([st["delta"]], [1], s=90, color=SERIES[0], zorder=3, edgecolors=SURF, linewidths=1.5)
+    axes[1].axvline(0, color=BASE, lw=1)
+    axes[1].set_yticks([0, 1], [f"{len(null)} null\nchannels", st["label"]])
+    axes[1].set_ylim(-0.6, 1.6)
+    axes[1].set_xlabel(st["xlabel"], fontsize=11)
+    rt = card["returns"]
+    yy = np.arange(len(rt["delta"]))[::-1]
+    for yi, d, (lo, hi) in zip(yy, rt["delta"], rt["ci"]):
+        axes[2].plot([lo, hi], [yi, yi], color=SERIES[1], lw=2.5)
+        axes[2].scatter([d], [yi], s=60, color=SERIES[1], zorder=3, edgecolors=SURF, linewidths=1.2)
+    axes[2].axvline(0, color=INK2, lw=1)
+    axes[2].set_yticks(yy, rt["labels"])
+    axes[2].set_xlabel("Δ game score vs baseline (95% CI)", fontsize=11)
+    for ax in axes:
+        ax.grid(axis="y", visible=False)
+    for x, key in zip(cols, ("h1", "steer", "returns")):
+        fig.text(x, 0.17, _wrap(card[key]["caption"], 52), fontsize=12, va="top", color=INK, linespacing=1.4)
+    fig.text(0.03, 0.025, card["footer"], fontsize=11, color=INK2)
+    fig.savefig(path, dpi=100)  # fixed 1600x900 px: no bbox_inches="tight", which would change the aspect ratio
+    plt.close(fig)
+
+
+def poster(spec: dict, path: Path, width_in: float = 28.0) -> None:
+    """Conference poster, landscape 140 cm × 90 cm aspect (NeurIPS 2026 main-conference size:
+    https://neurips.cc/Conferences/2026/PosterInstructions), rendered at 100 dpi. `spec` holds the title, authors,
+    a footer and columns of blocks; a block is a heading, bullet texts and an optional figure (PNG path)."""
+    import textwrap
+    style()
+    w, h = width_in, width_in * 90 / 140
+    fig = plt.figure(figsize=(w, h))
+    fig.text(0.015, 0.978, _wrap(spec["title"], 80), fontsize=38, weight="bold", va="top", linespacing=1.2)
+    fig.text(0.015, 0.875, spec["authors"], fontsize=21, color=INK2, va="top")
+    cols = spec["columns"]
+    gap = 0.014
+    cw = (1 - gap * (len(cols) + 1)) / len(cols)
+    chars = int(cw * w * 72 / (15 * 0.52))  # characters per line at 15 pt (mean glyph width ≈ 0.52 em)
+    line = 15 * 1.45 / 72 / h  # line height as a figure fraction
+    for c, blocks in enumerate(cols):
+        x, y = gap + c * (cw + gap), 0.83
+        for b in blocks:
+            fig.text(x, y, b["heading"], fontsize=23, weight="bold", color=SERIES[0], va="top")
+            y -= 0.036
+            for t in b.get("text", []):
+                for k, ln in enumerate(textwrap.wrap(t, chars - 3)):
+                    fig.text(x + (0 if k == 0 else 0.009), y, ("• " if k == 0 else "") + ln, fontsize=15, va="top")
+                    y -= line
+                y -= line * 0.3
+            if b.get("image") and Path(b["image"]).exists():  # optional figures (e.g. made by the videos phase)
+                arr = plt.imread(b["image"])
+                ih = min(cw * w * arr.shape[0] / arr.shape[1] / h, b.get("max_h", 0.45))
+                ax = fig.add_axes([x, y - ih, cw, ih])
+                ax.imshow(arr)
+                ax.axis("off")
+                y -= ih + 0.012
+            y -= 0.02
+    fig.text(0.015, 0.012, spec["footer"], fontsize=13, color=INK2)
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
+
+
+def io_example(frame: np.ndarray, obs: np.ndarray, overlay: dict, probs: dict[str, np.ndarray], actions: list[str],
+               path: Path, title: str) -> None:
+    """One concrete input -> output example with ground truth: (a) the RGB screen with the RAM-decoded positions
+    (Ms. Pac-Man, ghosts coloured by the RAM edible bit) and other RAM facts, (b) the stacked 4×84×84 observation the
+    network actually receives, (c) the action probabilities of the unsteered and each steered network on that same
+    observation (open loop)."""
+    style()
+    fig = plt.figure(figsize=(12.5, 4.8))
+    gs = fig.add_gridspec(2, 4, width_ratios=[1.45, 0.7, 0.7, 1.9], wspace=0.55, hspace=0.25)
+    ax = fig.add_subplot(gs[:, 0])
+    ax.imshow(frame)
+    px, py = overlay["player"]
+    ax.add_patch(plt.Circle((px + 4, py + 4.5), 7, fill=False, ec="#ffd34d", lw=2))
+    for gx, gy, edible in overlay["ghosts"]:
+        ax.add_patch(plt.Rectangle((gx - 1, gy - 1), 11, 12, fill=False, lw=2, ec=SERIES[0] if edible else SERIES[1]))
+    if overlay.get("cell") is not None:
+        i, j = overlay["cell"]
+        ax.add_patch(plt.Rectangle(((8 * j + 10) * 160 / 84, (8 * i + 10) * 210 / 84), 16 * 160 / 84, 16 * 210 / 84,
+                                   fill=False, ec="white", lw=1.5, ls="--"))
+    key = "circle: Ms. Pac-Man; boxes: ghosts (blue = RAM edible bit set,\norange = not set); dashed: patched conv3 cell"
+    ax.text(0, 214, "\n".join(overlay["facts"]) + "\n" + key, fontsize=7, color=INK, va="top")
+    ax.set_title("(a) screen + RAM ground truth", loc="left", fontsize=8)
+    ax.axis("off")
+    for k in range(4):  # the newest frame is appended last (env.ResizeGrayStack)
+        a = fig.add_subplot(gs[k // 2, 1 + k % 2])
+        a.imshow(obs[k], cmap="gray", vmin=0, vmax=255)
+        a.set_title(f"step t{k - 3:+d}" if k < 3 else "step t (newest)", fontsize=8)
+        a.axis("off")
+    fig.text(0.335, 0.97, "(b) network input: 4×84×84 grayscale", fontsize=8, weight="bold", va="top")
+    a = fig.add_subplot(gs[:, 3])
+    n = len(probs)
+    yy = np.arange(len(actions))[::-1]
+    for k, (lbl, p) in enumerate(probs.items()):
+        a.barh(yy + 0.8 * (0.5 - (k + 0.5) / n), p, height=0.8 / n, color=([MUTED] + SERIES)[k % 4], label=lbl)
+    a.set_yticks(yy, actions)
+    a.set_xscale("log")  # log scale keeps differences in the non-chosen actions visible next to a near-1 choice
+    a.set_xlim(max(min(float(np.min(p)) for p in probs.values()) / 3, 1e-30), 1.5)  # span the smallest probability
+    a.set_xlabel("action probability, log scale (same observation)")
+    a.legend(loc="upper left", bbox_to_anchor=(-0.05, -0.12), ncol=2, fontsize=7.5)
+    a.grid(axis="y", visible=False)
+    a.set_title("(c) output: policy over the 9 actions", loc="left", fontsize=8)
+    fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=10, y=1.04)
+    save(fig, path)
