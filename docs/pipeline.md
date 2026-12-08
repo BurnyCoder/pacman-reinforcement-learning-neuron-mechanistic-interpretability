@@ -30,8 +30,8 @@ uv run python -m pacneuron.pipeline --phase <phase>[,<phase>...] --seed {1111|22
 | `dose-screen` | discovery games, audit | `results/dose_screen_<agent>.json` | exploratory dose-response of the patch screen |
 | `maze-frame` | discovery game 0 | `figures/maze_frame.npy` | background frame for maze figures |
 | `publish-hf` | results, site data, analysis arrays | HF dataset + collection, `results/hf_publish.json` | needs a HF token (`HF_TOKEN_PATH`) |
-| `videos` | confirm arms | `figures/video_<agent>_*.mp4/.gif`, `site/media/` | side-by-side replays |
-| `report` | `results/*.json` | tables, inline numbers and static figures in README, reports, paper, docs | the only source of marked numbers; the frozen preregistration files are hand-written and never rewritten |
+| `videos` | confirm arms | `figures/video_<agent>_*.mp4/.gif`, `site/media/`, `figures/io_example_<agent>.png` | side-by-side replays (game 10000, 500 steps) of each frozen candidate, of its median null unit (`*_null_median`) and, for agent 1111, of the positive control; an input-output example at step 250 (screen with RAM ground truth, the 4×84×84 network input, action probabilities per arm) |
+| `report` | `results/*.json` | tables, inline numbers and static figures in README, reports, paper, docs, including `figures/architecture.png`, `returns_all_agents.png`, `summary_card.png` (X/Twitter) and `poster.png` | the only source of marked numbers; the frozen preregistration files are hand-written and never rewritten |
 | `site` | audit + other results | `site/data/<agent>.json`, `site/img/<agent>/*.webp` | microscope export |
 
 ## Data formats
