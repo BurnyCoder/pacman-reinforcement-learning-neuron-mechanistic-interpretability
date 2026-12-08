@@ -553,10 +553,10 @@ def videos(seed: str, game_seed: int = 10000, n_steps: int = 500, io_step: int =
         side_by_side_video(left, right, out, labels=("baseline", label), box=_cell_box(cell))
         (media / f"{name}_{tag}.gif").write_bytes(out.with_suffix(".gif").read_bytes())
         log.info(f"videos: {out}.mp4/.gif ({min(len(left), len(right))} steps)")
-    io_example(seed, conf, frozen, base_dir, base[(game_seed, io_step)], game_seed, io_step)
+    _io_example(seed, conf, frozen, base_dir, base[(game_seed, io_step)], game_seed, io_step)
 
 
-def io_example(seed: str, conf: dict, frozen: dict, base_dir, frame: np.ndarray, game_seed: int, t: int) -> None:
+def _io_example(seed: str, conf: dict, frozen: dict, base_dir, frame: np.ndarray, game_seed: int, t: int) -> None:
     """Concrete input -> output figure on the unsteered held-out game: RGB screen + RAM ground truth, the stacked
     observation the network receives, and the action probabilities of the unsteered network and of each frozen
     intervention applied to that same observation (open loop, so every bar sees identical input)."""
