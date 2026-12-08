@@ -506,32 +506,97 @@ def conv3_states(seed: str) -> None:
     write_result(f"conv3_states_{name}", {"exploratory": True, "n_steps": int(len(idx)), "states": out})
 
 
-def videos(seed: str, game_seed: int = 10000, n_steps: int = 500) -> None:
-    """Side-by-side replays (baseline | steered, same game seed) for every frozen candidate of this model."""
+def _cell_box(cell) -> tuple | None:
+    """Screen rectangle (x0, y0, x1, y1) of a conv3 cell's 16x16-obs-px core (obs 84x84 spans the 210x160 screen)."""
+    if cell is None:
+        return None
+    i, j = cell
+    return (8 * j + 10) * 160 / 84, (8 * i + 10) * 210 / 84, (8 * j + 26) * 160 / 84, (8 * i + 26) * 210 / 84
+
+
+def videos(seed: str, game_seed: int = 10000, n_steps: int = 500, io_step: int = 250) -> None:
+    """Side-by-side replays (baseline | steered, same game seed) for every frozen candidate of this model, for its
+    median null unit (a typical control: the null whose primary effect is the median of the null distribution) and,
+    for agent 1111, for the positive control; plus one input -> output example at a step fixed in advance."""
     import json
 
     from pacneuron.config import FIGURES_DIR, REPO_ROOT, RESULTS_DIR
     from pacneuron.render import capture_frames
+    from pacneuron.steer import spec_name
     from pacneuron.viz import side_by_side_video
     name = MODELS[seed].name
     conf = json.loads((RESULTS_DIR / f"confirm_{name}.json").read_text())
+    frozen = _candidates(name)
+    root = DATA_DIR / "steer" / name / "heldout"
     base_dir = data.split_dir(name, "heldout")
     steps = [(game_seed, t) for t in range(n_steps)]
     base = capture_frames(base_dir, steps)
-    for c in conf["candidates"]:
-        arm = capture_frames(DATA_DIR / "steer" / name / "heldout" / c["name"], steps)
+    arms = []  # (file tag, panel label, arm directory, conv3 cell or None)
+    for c, fz in zip(conf["candidates"], frozen["candidates"]):  # confirm() keeps the frozen candidates' order
+        arms.append((c["name"], c["name"], root / c["name"], c["spec"].get("cell")))
+        nd = c["null_deltas"]
+        assert len(nd) == len(fz["null_specs"]), "null_deltas must align with null_specs to pick the median null"
+        k = int(np.argsort(nd)[len(nd) // 2])  # median null unit (fixed rule, chosen before looking at the videos)
+        ns = fz["null_specs"][k]
+        arms.append((f"{c['name']}_null_median", f"null: {spec_name(ns)}", root / f"null_{fz['null_group']}_{k:03d}",
+                     ns.get("cell")))
+    pc = frozen.get("positive_control")
+    if pc and (root / pc["name"] / "mazes.pkl").exists():  # played by confirm() for agent 1111 only
+        arms.append((pc["name"], f"{pc['name']} (positive control)", root / pc["name"], None))
+    media = REPO_ROOT / "site" / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    for tag, label, arm_dir, cell in arms:
+        arm = capture_frames(arm_dir, steps)
         left = [base[k] for k in steps if k in base]
         right = [arm[k] for k in steps if k in arm]
-        box = None
-        if c["spec"].get("cell") is not None:
-            i, j = c["spec"]["cell"]
-            box = ((8 * j + 10) * 160 / 84, (8 * i + 10) * 210 / 84, (8 * j + 26) * 160 / 84, (8 * i + 26) * 210 / 84)
-        out = FIGURES_DIR / f"video_{name}_{c['name']}"
-        side_by_side_video(left, right, out, labels=("baseline", c["name"]), box=box)
-        media = REPO_ROOT / "site" / "media"
-        media.mkdir(parents=True, exist_ok=True)
-        (media / f"{name}_{c['name']}.gif").write_bytes(out.with_suffix(".gif").read_bytes())
+        out = FIGURES_DIR / f"video_{name}_{tag}"
+        side_by_side_video(left, right, out, labels=("baseline", label), box=_cell_box(cell))
+        (media / f"{name}_{tag}.gif").write_bytes(out.with_suffix(".gif").read_bytes())
         log.info(f"videos: {out}.mp4/.gif ({min(len(left), len(right))} steps)")
+    _io_example(seed, conf, frozen, base_dir, base[(game_seed, io_step)], game_seed, io_step)
+
+
+def _io_example(seed: str, conf: dict, frozen: dict, base_dir, frame: np.ndarray, game_seed: int, t: int) -> None:
+    """Concrete input -> output figure on the unsteered held-out game: RGB screen + RAM ground truth, the stacked
+    observation the network receives, and the action probabilities of the unsteered network and of each frozen
+    intervention applied to that same observation (open loop, so every bar sees identical input)."""
+    from pacneuron import ram as R
+    from pacneuron.config import FIGURES_DIR
+    from pacneuron.render import capture_frames
+    from pacneuron.steer import edit_factory, spec_name
+    from pacneuron.viz import io_example as draw
+    name = MODELS[seed].name
+    obs = capture_frames(base_dir, [(game_seed, t)], size="obs")[(game_seed, t)]
+    with np.load(base_dir / f"seed_{game_seed:06d}.npz") as z:
+        ram, logged, action = z["ram"][t], z["logits"][t].astype(np.float32), int(z["action"][t])
+    model = _model(seed)
+    x = torch.as_tensor(obs[None], device=DEVICE)
+    specs = [(spec_name(c["spec"]), c["spec"]) for c in conf["candidates"]]
+    if frozen.get("positive_control") and name == "appo_1111":
+        specs.append((spec_name(frozen["positive_control"]["spec"]) + " (positive control)",
+                      frozen["positive_control"]["spec"]))
+    probs = {}
+    with torch.no_grad():
+        lg = model(x)["logits"][0].float()
+        diff = float(np.abs(lg.cpu().numpy() - logged).max())  # GPU TF32 vs recorded logits (fidelity.json bound)
+        log.info(f"io_example {name}: max |recomputed - recorded logit| = {diff:.2e}")
+        probs["unsteered"] = torch.softmax(lg, 0).cpu().numpy()
+        for lbl, sp in specs:
+            edit = edit_factory(sp)(ram[None], np.array([t]))
+            probs[lbl] = torch.softmax(model(x, edit=edit)["logits"][0].float(), 0).cpu().numpy()
+    act, edible = R.ghosts_active(ram), R.ghost_edible(ram)
+    cell = next((c["spec"]["cell"] for c in conf["candidates"] if c["spec"].get("cell") is not None), None)
+    overlay = {"player": tuple(R.player_xy(ram)), "cell": cell,
+               "ghosts": [(*R.ghosts_xy(ram)[g], bool(edible[g])) for g in range(4) if act[g]],
+               "facts": [f"RAM: score {int(R.score(ram))}, lives {int(R.lives(ram))}, pellets left "
+                         f"{int(R.pellets(ram).sum())}",
+                         f"edible ghosts {int(edible[act].sum())} of {int(act.sum())}, frightened countdown "
+                         f"{int(R.frightened_ticks(ram))}",
+                         f"action taken in the recorded game: {ACTIONS[action]}"]}
+    draw(frame, obs, overlay, probs, ACTIONS, FIGURES_DIR / f"io_example_{name}.png",
+         f"{name}: held-out game {game_seed}, step {t} (fixed in advance): what the network sees, what it outputs, "
+         "and what the RAM says")
+    log.info(f"io_example: {FIGURES_DIR / f'io_example_{name}.png'}")
 
 
 def derive_candidates(seed: str) -> None:

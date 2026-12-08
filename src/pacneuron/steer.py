@@ -21,6 +21,15 @@ from pacneuron.rollout import run_games
 KEEP = ("ram", "maze", "action", "raw_reward", "life_lost", "game_over", "logits")
 
 
+def spec_name(spec: dict) -> str:
+    """Compact human-readable name of an intervention spec, e.g. 'fc 453 ablated', 'fc 188 clamped',
+    'conv3 ch 18 @ (5,6)' (used in figure labels and video headers)."""
+    u = spec["units"][0]
+    if spec["site"] == "fc":
+        return f"fc {u} {'ablated' if spec['value'] == 0 else 'clamped'}"
+    return f"conv3 ch {u} @ ({spec['cell'][0]},{spec['cell'][1]})"
+
+
 def edit_factory(spec: dict | None):
     """Spec -> rollout edit factory (None = unsteered baseline)."""
     if spec is None:

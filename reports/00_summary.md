@@ -240,33 +240,5 @@ Smaller wording corrections from this check were made in place. One finding chan
     not pin numpy and were not tried ([PyPI release history](https://pypi.org/project/ocatari/#history)).
 
 ## Glossary
-- **Reward-only RL / no imitation learning**: the agent learns from the game score alone, not from human
-  demonstrations.
-- **APPO**: asynchronous Proximal Policy Optimization ([Schulman et al. 2017](https://arxiv.org/abs/1707.06347);
-  Sample Factory's implementation: [Petrenko et al. 2020](https://arxiv.org/abs/2006.11751)), an actor-critic
-  algorithm.
-- **fc unit / neuron**: one of the 512 hidden units after the conv layers; its ReLU output feeds the action and
-  value heads linearly.
-- **conv3 channel / cell**: one of 64 feature maps of the last conv layer; a cell is one of its 7×7 positions.
-  Each cell sees a 36×36-pixel window of the 84×84 input.
-- **Pole**: one side of a neuron's activation. The positive pole is "what makes it fire"; the negative pole is
-  "what suppresses it".
-- **Alive unit**: active (post-ReLU > 0) on at least 0.1% of in-control discovery steps.
-- **One job / clean unit**: the features together explain ≥ 30% of the unit's variance (R²_all), and the best
-  single feature explains ≥ 70% of that.
-- **R² (out-of-sample)**: the fraction of a unit's variance predicted on games not used for fitting.
-- **Privileged basis**: individual neurons are more interpretable than random directions in the same layer.
-- **DLA (direct logit attribution)**: a unit's weight column in the policy head, i.e. how much it votes for each
-  action ([Elhage et al. 2021](https://transformer-circuits.pub/2021/framework/index.html)).
-- **Sticky actions**: with probability 0.25 the emulator (ALE) repeats the previous action, which adds randomness
-  ([Machado et al. 2018](https://arxiv.org/abs/1709.06009)).
-- **Paired design / common random numbers**: steered and baseline games share the game seed (start state,
-  random draws), so differences are due to the intervention. An unsteered A/A arm confirms that the same seed
-  replays the same game.
-- **Null units**: other units given the same kind of intervention: 99 random alive fc units for fc candidates, and
-  all 63 other channels at the same cell (each at its own p99) for conv3 candidates. A specific effect must beat
-  their 95th percentile.
-- **Holm correction**: controls the chance of any false positive across several tested candidates
-  ([Holm 1979](https://www.jstor.org/stable/4615733)).
-- **In control**: Ms. Pac-Man's position changed between t−1 and t or between t and t+1. This excludes death
-  animations, ready screens, level transitions and standstills.
+Every technical term, with a plain-words and a technical definition and its source, is in the
+[README glossary](../README.md#glossary).

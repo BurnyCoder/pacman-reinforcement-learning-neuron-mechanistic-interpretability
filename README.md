@@ -5,7 +5,96 @@ This repository applies neuron-level mechanistic interpretability, in the style 
 **Ms. Pac-Man purely from game reward**: no imitation learning, no human data. It asks two questions. Which exact
 game fact does each alive fc neuron track? And what happens during play when a few selected units are steered?
 
-**How it works**
+**Links**
+- **Interactive microscope.** Every alive fc neuron with its frames, label and action votes:
+  https://burnycoder.github.io/pacman-reinforcement-learning-neuron-mechanistic-interpretability/
+- **Paper:** [paper/paper.pdf](paper/paper.pdf). **All experiments, errata and deviations:**
+  [reports/00_summary.md](reports/00_summary.md). **Preregistration:** [reports/preregistration.md](reports/preregistration.md)
+  and its [addendum](reports/preregistration_addendum.md).
+- **Hugging Face:**
+  - collection: <!--n:hf_collection-->https://huggingface.co/collections/BurnyCoder/ms-pac-man-rl-neuron-interpretability-6ae446b6c52e7e6af4d1bd8d<!--/n-->
+  - dataset with all results and unit atlases: <!--n:hf_dataset-->https://huggingface.co/datasets/BurnyCoder/mspacman-appo-neuron-atlas<!--/n-->
+
+![The study in one image: one-job fraction vs controls, the passing conv3 patch vs its 63 null channels, and the game-score cost of every intervention](figures/summary_card.png)
+
+**Contents:** [At a glance](#at-a-glance) · [Results at a glance](#results-at-a-glance-method-vs-baselines-and-controls) ·
+[Highlights](#highlights) · [Poster](#the-study-on-one-poster) · [Architecture](#architecture) ·
+[Examples](#examples-inputs-outputs-and-ground-truth) · [Results in detail](#results-in-detail) · [Method](#method) ·
+[Setup and usage](#setup-and-usage) · [Features](#features) · [Technologies](#technologies) ·
+[Repository layout](#repository-layout) · [To-do](#to-do) · [Glossary](#glossary) · [Related work](#related-work)
+
+## At a glance
+
+### In plain language
+- **Labels.** Single game facts are not how this agent's neurons are organised. Many neurons are better described
+  as "Ms. Pac-Man is around here, heading this way" than as "a ghost is near" (an exploratory, post-hoc finding).
+  Random directions in the same layer are about equally (un)clean, and an untrained network scores *higher*, because
+  its one-job units all follow the maze id (plausibly through the wall colour, which differs between mazes).
+- **Steering, where it worked.** Patching one conv3 unit changed behaviour more than any of 63 other channels at the
+  same spot. Removing fc 453 cut "go up toward an edible ghost", mostly in that situation and more than any of 99
+  random removals.
+- **Steering, where it is weaker than it first looked.** The conv3 patch is also the strongest jolt at that spot.
+  It makes the agent head toward almost *every* part of the maze less often, rather than avoid the patched spot.
+- **Steering, where it failed.** No intervention improved play. Every candidate raised deaths. fc 453 did not
+  reduce ghosts eaten per power pill significantly.
+- More: [summary of all experiments](reports/00_summary.md), with a layman explanation. Every technical term is
+  defined in the [glossary](#glossary).
+
+### For experts
+- **H1 (preregistered, held-out games).** Fraction of alive fc neurons with one main job, agent minus random
+  directions: agent 1111 <!--n:appo_1111:h1_diff-->0.6% [0.2%, 0.6%]<!--/n--> (H1
+  <!--n:appo_1111:h1_verdict-->supported<!--/n-->, resting on <!--n:appo_1111:h1_n_clean:agent-->3 of 367<!--/n-->
+  neurons), agent 2222 <!--n:appo_2222:h1_diff-->0.1% [-0.3%, 0.5%]<!--/n-->
+  (<!--n:appo_2222:h1_verdict-->not supported<!--/n-->), agent 3333 <!--n:appo_3333:h1_diff-->0.0% [0.0%, 0.0%]<!--/n-->
+  (<!--n:appo_3333:h1_verdict-->not supported<!--/n-->). Exploratory: place × heading explains a median out-of-sample
+  R² of <!--n:appo_1111:place_heading_median-->0.20<!--/n--> per neuron, the best single feature
+  <!--n:appo_1111:median_best_disc-->0.03<!--/n-->, gradient boosting on all features
+  <!--n:appo_1111:median_all_disc-->0.72<!--/n-->.
+- **H2 (preregistered, held-out, paired by seed, matched null units).** A single conv3 (channel, cell) set to its
+  99th percentile lowers approach toward that cell's target node in all three agents and beats every one of its 63
+  null channels; agent 1111: <!--n:appo_1111:c3_ch18_cell56:base-->0.424<!--/n--> →
+  <!--n:appo_1111:c3_ch18_cell56:arm-->0.361<!--/n-->, Holm p <!--n:appo_1111:c3_ch18_cell56:p-->0.0002<!--/n-->.
+  Post hoc, that patch is the strongest open-loop perturbation at its cell (KL rank
+  <!--n:appo_1111:c3_ch18_cell56:spec_kl_rank-->1 of 64<!--/n-->) and its effect is not local (the steered cell's drop
+  ranks <!--n:appo_1111:c3_ch18_cell56:spec_rank-->28 of 49<!--/n-->). fc-unit ablations pass H2 in agent 2222 only.
+- **H3 (frozen selection rules on agents 2222 and 3333).** Most-repelling-patch rule:
+  <!--n:h3:c3_ch18_cell56-->replicates<!--/n-->; ghost-hunting ablation rule: <!--n:h3:fc453_ablate-->does not replicate<!--/n-->.
+- **Costs.** Every frozen intervention lowers the game score and raises deaths per 1,000 steps (table below).
+- **Fidelity.** Observations are bit-exact against Sample Factory's gym Atari path and logits agree to
+  <!--n:fid_logit-->1.1e-05<!--/n--> on CPU; training most likely used the envpool path, which was not measured.
+
+### Motivation
+- Mechanistic interpretability asks whether the internal units of a network can be read as human-understandable
+  variables, and whether manipulating them changes behaviour in the predicted way.
+- Goodfire argues that the neurons of trained networks are already largely interpretable: in its preliminary audits
+  of Qwen3-32B, "roughly 90% of neuron poles have one main job", and it makes the same argument for vision models
+  such as InceptionV1 and ConvNeXt ([Cammarata, Goodfire 2026](https://already-clean.goodfire.com/)).
+- Reinforcement-learning agents trained from reward alone are a sharp test of that claim: the full environment state
+  is known (for Atari, the 128-byte console RAM), so every neuron can be compared with exact ground truth, and
+  behaviour can be measured causally in closed-loop play.
+
+### Novelty
+- Prior interpretability work on Ms. Pac-Man used input saliency
+  ([Greydanus et al. 2018](https://arxiv.org/abs/1711.00138)), attention maps
+  ([Mott et al. 2019](https://arxiv.org/abs/1906.02500)), NMF concepts
+  ([Bekkemoen & Langseth 2025](https://mlanthology.org/mlj/2025/bekkemoen2025mlj-interpretable/)) and a sparse
+  autoencoder without interventions
+  ([DuPlessie 2024](https://math.mit.edu/research/highschool/primes/materials/2024/DuPlessie.pdf)). Single-channel
+  steering of RL agents has been shown for a Procgen maze agent ([Mini et al. 2023](https://arxiv.org/abs/2310.08043))
+  and channel- or probe-level steering for Sokoban planning agents
+  ([Taufeeque et al. 2024](https://arxiv.org/abs/2407.15421), [Bush et al. 2025](https://arxiv.org/abs/2504.01871),
+  [Taufeeque et al. 2025](https://arxiv.org/abs/2506.10138)). To our knowledge, no published work has steered
+  individual neurons of a reward-trained Ms. Pac-Man agent.
+- Contributions:
+  1. a dependency-light re-implementation of the public Sample Factory Ms. Pac-Man agents with a golden fidelity test;
+  2. RAM ground truth for Ms. Pac-Man, including a pixel validation of the frightened-mode registers (found
+     independently here; [jev_deep_rl](https://github.com/taodav/jev_deep_rl) documented them first) and a maze
+     lattice graph;
+  3. a preregistered Goodfire-style audit of every alive fc neuron against three controls (H1);
+  4. preregistered causal steering tests with matched null units on held-out games (H2), with replication rules for
+     two more agents (H3).
+
+### How it works
 - **Models.** Pretrained [Sample Factory](https://github.com/alex-petrenko/sample-factory) APPO agents
   ([Petrenko et al. 2020](https://arxiv.org/abs/2006.11751)):
   [seed 1111](https://huggingface.co/edbeeching/atari_2B_atari_mspacman_1111),
@@ -33,10 +122,66 @@ game fact does each alive fc neuron track? And what happens during play when a f
   [preregistered](reports/preregistration.md) before any neuron-activation data, and the steering candidates were
   [frozen](reports/preregistration_addendum.md) before any held-out game.
 
-**Highlights**
+**Features and technologies** in one line: a Sample-Factory-free PyTorch rebuild of the agents, RAM ground truth, a
+controlled neuron audit, closed-loop steering with matched nulls, a preregistration lock, one-command report
+regeneration and an interactive microscope; built on PyTorch, Gymnasium/ALE, scikit-learn and uv
+([Features](#features), [Technologies](#technologies)).
+
+## Results at a glance: method vs baselines and controls
+
+All rows are confirmatory tests on held-out games (seeds 10000–10099) unless marked. The **method** is the trained
+agent's own units (H1) or a frozen steering intervention (H2); the **baselines and controls** are random directions,
+non-negative unit mixtures and an untrained network (H1), and the unsteered game with the same seed plus matched null
+units given the same intervention (H2).
+
+**H1: fraction of units with one main job** (higher would mean cleaner neurons):
+
+| agent | trained agent (method) | random directions (preregistered control) | non-negative unit mixtures | untrained network | H1 | in plain words |
+|---|---|---|---|---|---|---|
+| appo_1111 | <!--n:appo_1111:h1_agent-->0.8%<!--/n--> | <!--n:appo_1111:h1_random_dirs-->0.2%<!--/n--> | <!--n:appo_1111:h1_nonneg_mix-->1.4%<!--/n--> | <!--n:appo_1111:h1_untrained-->9.4%<!--/n--> | <!--n:appo_1111:h1_verdict-->supported<!--/n--> | slightly above random directions, below mixtures and far below the untrained network |
+| appo_2222 | <!--n:appo_2222:h1_agent-->1.1%<!--/n--> | <!--n:appo_2222:h1_random_dirs-->1.0%<!--/n--> | <!--n:appo_2222:h1_nonneg_mix-->1.4%<!--/n--> | <!--n:appo_2222:h1_untrained-->10.2%<!--/n--> | <!--n:appo_2222:h1_verdict-->not supported<!--/n--> | no better than random directions |
+| appo_3333 | <!--n:appo_3333:h1_agent-->0.0%<!--/n--> | <!--n:appo_3333:h1_random_dirs-->0.0%<!--/n--> | <!--n:appo_3333:h1_nonneg_mix-->0.0%<!--/n--> | <!--n:appo_3333:h1_untrained-->10.4%<!--/n--> | <!--n:appo_3333:h1_verdict-->not supported<!--/n--> | no one-job units in the agent or its trained-layer controls |
+
+**H2: steering** (Δ = steered − baseline on the same seeds; "nulls as strong" counts null units whose effect is at
+least as large in the predicted direction; game score and deaths are off-target costs):
+
+| agent | intervention (method) | preregistered metric, predicted direction | baseline → steered | Δ [95% CI] | nulls as strong | Holm p | H2 | game score Δ [95% CI] | deaths per 1,000 steps Δ [95% CI] |
+|---|---|---|---|---|---|---|---|---|---|
+| appo_1111 | fc 453 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_1111:fc453_ablate:base-->0.294<!--/n--> → <!--n:appo_1111:fc453_ablate:arm-->0.228<!--/n--> | <!--n:appo_1111:fc453_ablate:delta-->-0.066 [-0.192, 0.101]<!--/n--> | <!--n:appo_1111:fc453_ablate:null_ge-->0<!--/n--> of <!--n:appo_1111:fc453_ablate:null_n-->99<!--/n--> | <!--n:appo_1111:fc453_ablate:p-->0.2280<!--/n--> | <!--n:appo_1111:fc453_ablate:pass-->fails<!--/n--> | <!--n:appo_1111:fc453_ablate:return-->-1619 [-2194, -1056]<!--/n--> | <!--n:appo_1111:fc453_ablate:deaths_per_1k-->1.1 [0.7, 1.5]<!--/n--> |
+| appo_1111 | conv3 ch 18 at cell (5,6) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_1111:c3_ch18_cell56:base-->0.424<!--/n--> → <!--n:appo_1111:c3_ch18_cell56:arm-->0.361<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:delta-->-0.063 [-0.077, -0.050]<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:null_ge-->0<!--/n--> of <!--n:appo_1111:c3_ch18_cell56:null_n-->63<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:p-->0.0002<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:pass-->passes<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:return-->-2490 [-2990, -2005]<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:deaths_per_1k-->4.2 [3.3, 5.1]<!--/n--> |
+| appo_2222 | fc 379 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_2222:fc379_ablate:base-->0.463<!--/n--> → <!--n:appo_2222:fc379_ablate:arm-->0.362<!--/n--> | <!--n:appo_2222:fc379_ablate:delta-->-0.101 [-0.167, -0.036]<!--/n--> | <!--n:appo_2222:fc379_ablate:null_ge-->0<!--/n--> of <!--n:appo_2222:fc379_ablate:null_n-->99<!--/n--> | <!--n:appo_2222:fc379_ablate:p-->0.0025<!--/n--> | <!--n:appo_2222:fc379_ablate:pass-->passes<!--/n--> | <!--n:appo_2222:fc379_ablate:return-->-2513 [-3180, -1897]<!--/n--> | <!--n:appo_2222:fc379_ablate:deaths_per_1k-->1.1 [0.9, 1.4]<!--/n--> |
+| appo_2222 | conv3 ch 3 at cell (0,0) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_2222:c3_ch3_cell00:base-->0.430<!--/n--> → <!--n:appo_2222:c3_ch3_cell00:arm-->0.396<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:delta-->-0.034 [-0.043, -0.026]<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:null_ge-->0<!--/n--> of <!--n:appo_2222:c3_ch3_cell00:null_n-->63<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:p-->0.0002<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:pass-->passes<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:return-->-3364 [-4007, -2774]<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:deaths_per_1k-->3.5 [3.0, 4.1]<!--/n--> |
+| appo_3333 | fc 351 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_3333:fc351_ablate:base-->0.660<!--/n--> → <!--n:appo_3333:fc351_ablate:arm-->0.850<!--/n--> | <!--n:appo_3333:fc351_ablate:delta-->0.190 [0.071, 0.301]<!--/n--> | <!--n:appo_3333:fc351_ablate:null_ge-->99<!--/n--> of <!--n:appo_3333:fc351_ablate:null_n-->99<!--/n--> | <!--n:appo_3333:fc351_ablate:p-->0.9992<!--/n--> | <!--n:appo_3333:fc351_ablate:pass-->fails<!--/n--> | <!--n:appo_3333:fc351_ablate:return-->-2700 [-3373, -2050]<!--/n--> | <!--n:appo_3333:fc351_ablate:deaths_per_1k-->1.9 [1.3, 2.4]<!--/n--> |
+| appo_3333 | conv3 ch 46 at cell (5,6) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_3333:c3_ch46_cell56:base-->0.440<!--/n--> → <!--n:appo_3333:c3_ch46_cell56:arm-->0.224<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:delta-->-0.216 [-0.232, -0.200]<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:null_ge-->0<!--/n--> of <!--n:appo_3333:c3_ch46_cell56:null_n-->63<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:p-->0.0002<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:pass-->passes<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:return-->-4486 [-5151, -3858]<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:deaths_per_1k-->15.4 [14.1, 16.7]<!--/n--> |
+
+H2 per agent (at least one candidate passes): 1111 <!--n:appo_1111:h2_verdict-->supported<!--/n-->, 2222
+<!--n:appo_2222:h2_verdict-->supported<!--/n-->, 3333 <!--n:appo_3333:h2_verdict-->supported<!--/n-->. H3 replication
+(frozen rules, agents 2222 and 3333): most-repelling-patch rule <!--n:h3:c3_ch18_cell56-->replicates<!--/n-->,
+ghost-hunting ablation rule <!--n:h3:fc453_ablate-->does not replicate<!--/n-->. The positive control (agent 1111, fc 188
+clamped) is in the [steering table](#steering-h2-held-out-games-candidates-vs-matched-null-units-positive-control).
+
+**Where the method is better, worse or the same, in plain words**
+- **Better than its controls:** each conv3 patch moved its metric more than every one of its 63 null channels, in all
+  three agents. fc 379 (agent 2222) beat all 99 random fc ablations and the baseline.
+- **Same as its controls:** the trained agent's neurons have one main job about as rarely as random directions in
+  the same layer (H1).
+- **Worse than the controls or the baseline:** the untrained network has *more* one-job units than every trained
+  agent. Every intervention lowered the game score and raised deaths. fc 351 (agent 3333) moved its metric in the
+  opposite direction to the prediction.
+- **Caveat on "better":** the conv3 patches are also the strongest perturbations at their cells, so beating weaker null
+  channels does not show that the effect is specific to that channel's content ([Highlights](#highlights)).
+
+![Game score of the unsteered baseline vs each frozen intervention, all three agents, with paired 95% CIs](figures/returns_all_agents.png)
+
+| agent 1111 | agent 2222 | agent 3333 |
+|---|---|---|
+| <img src="figures/clean_fraction_appo_1111.png" alt="one-job fraction, agent 1111" width="300"> | <img src="figures/clean_fraction_appo_2222.png" alt="one-job fraction, agent 2222" width="300"> | <img src="figures/clean_fraction_appo_3333.png" alt="one-job fraction, agent 3333" width="300"> |
+
+## Highlights
 
 **Steering: one conv3 unit passes the preregistered test, but it disrupts navigation broadly; it does not create a
-local "no-go zone"** (agent 1111, confirmatory, held-out games).
+local "no-go zone"** (agent 1111, confirmatory, held-out games). *Mixed: positive preregistered result, negative
+post-hoc specificity.*
 - **Intervention.** Setting a *single* conv3 unit (channel 18 at one 7×7 position) to its 99th-percentile
   activation.
 - **Preregistered effect.** The agent moves toward that cell's target node less often. Approach rate
@@ -63,7 +208,8 @@ local "no-go zone"** (agent 1111, confirmatory, held-out games).
 
 ![post-hoc specificity: Δ approach toward every conv3 cell's target node](figures/specificity_appo_1111_c3_ch18_cell56.png)
 
-**Removing one fc neuron reduces a specific ghost-chasing move** (agent 1111).
+**Removing one fc neuron reduces a specific ghost-chasing move** (agent 1111). *Mixed: context-specific secondary
+effect, failed preregistered metric.*
 - **Effect.** Zero-ablating fc neuron 453, which votes for UP, reduces "move up when the nearest edible ghost is
   up" from
   <!--n:appo_1111:fc453_ablate:sec-->0.505 → 0.315 (Δ -0.190 [-0.209, -0.171])<!--/n--> (secondary metric).
@@ -109,7 +255,8 @@ local "no-go zone"** (agent 1111, confirmatory, held-out games).
   <!--n:appo_1111:median_all_disc-->0.72<!--/n-->, so most neurons are well explained by game state, just not by
   one variable.
 
-**Replication (H3).** Frozen selection rules were applied to independently trained agents 2222 and 3333:
+**Replication (H3).** Frozen selection rules were applied to independently trained agents 2222 and 3333. *Mixed: one
+rule replicates, one does not.*
 - most-repelling-patch rule: <!--n:h3:c3_ch18_cell56-->replicates<!--/n--> as preregistered. Post hoc, in all three
   agents the rule picked the strongest patch at its cell. The agent clearly leaves the steered region only in agent 3333
   (right third of the maze <!--n:appo_3333:c3_ch46_cell56:spec_region:right_third-->0.336 → 0.049<!--/n-->). Agent
@@ -121,18 +268,114 @@ See [reports/05_replication.md](reports/05_replication.md).
 
 ![agent 3333: conv3 channel 46 patched at the outlined cell; here the agent does avoid that region](figures/video_appo_3333_c3_ch46_cell56.gif)
 
-**Interactive microscope.** Every alive fc neuron with its frames, label and action votes:
-https://burnycoder.github.io/pacman-reinforcement-learning-neuron-mechanistic-interpretability/
+## The study on one poster
 
-**Paper:** [paper/paper.pdf](paper/paper.pdf).
+The whole study on one landscape poster, at the 140 cm × 90 cm aspect of a NeurIPS 2026 main-conference poster
+([poster instructions](https://neurips.cc/Conferences/2026/PosterInstructions)). The `report` phase rebuilds it from
+`results/`.
 
-**Hugging Face:**
-- collection: <!--n:hf_collection-->https://huggingface.co/collections/BurnyCoder/ms-pac-man-rl-neuron-interpretability-6ae446b6c52e7e6af4d1bd8d<!--/n-->
-- dataset with all results and unit atlases: <!--n:hf_dataset-->https://huggingface.co/datasets/BurnyCoder/mspacman-appo-neuron-atlas<!--/n-->
+![Conference poster of the study](figures/poster.png)
+
+## Architecture
+
+**The agent and the study around it.** Layer shapes are read from the model, not typed by hand. Orange marks the two
+sites where the study intervenes.
+
+![Architecture: Atari emulator → 4×84×84 observation → conv1-3 → fc 512 → policy and value; RAM ground truth feeds the audit; interventions on conv3 cells and fc units feed paired steering games](figures/architecture.png)
+
+**The same as a graph** (model, ground truth and analyses):
+```mermaid
+flowchart LR
+  A[Atari Ms. Pac-Man<br/>ALE, sticky actions 0.25] -->|RGB 210x160| B[Wrappers: noop, max-skip 4,<br/>episodic life, 84x84 gray, stack 4]
+  B --> C[conv1 32@8x8 s4] --> D[conv2 64@4x4 s2] --> E[conv3 64@3x3 s1<br/>64 channels x 7x7]
+  E --> F[fc 512 ReLU<br/>neurons audited]
+  F --> G[policy logits 9]
+  F --> H[value]
+  A -->|RAM 128 bytes| I[Ground truth: ghosts, edible,<br/>pellets, maze BFS graph]
+  I --> J[Audit: R2 single vs all features,<br/>controls, poles, top frames]
+  F --> J
+  E --> K[Interventions: ablate, clamp,<br/>single-cell patch]
+  F --> K
+  K --> L[Closed-loop play, paired seeds,<br/>matched null units]
+```
+
+**The code as a graph** (modules in `src/pacneuron/`, the files they write, and where the numbers end up):
+```mermaid
+flowchart LR
+  P[pipeline.py<br/>--phase name --seed] --> CO[collect-discovery /<br/>collect-heldout]
+  LOCK[prereg.py<br/>preregistration lock] -. guards held-out phases .-> CO
+  CO --> PLAY[env.py, worker.py, rollout.py<br/>parallel games]
+  PLAY --> MOD[model.py<br/>agent + interventions]
+  PLAY --> ROLL[(DATA_DIR/rollouts<br/>RAM, actions, logits,<br/>conv3 and fc activations)]
+  ROLL --> GT[ram.py, maze.py, features.py<br/>ground truth]
+  GT --> AN[audit.py, screen.py, stats.py<br/>audit, screen, h1]
+  ROLL --> AN
+  AN --> ST[steer.py, metrics.py<br/>pilot, confirm, specificity, aa-control]
+  ST --> PLAY
+  AN --> RES[(results/*.json)]
+  ST --> RES
+  RES --> REP[report.py + viz.py<br/>report phase]
+  REP --> DOCS[README, reports, paper.md, docs,<br/>figures/*.png]
+  ROLL --> VID[render.py + viz.py<br/>videos phase] --> GIF[figures/*.gif, *.mp4,<br/>io_example PNGs]
+  RES --> EXP[export.py<br/>site phase] --> SITE[site/ on GitHub Pages]
+  RES --> HFP[hf_publish.py<br/>publish-hf phase] --> HF[Hugging Face dataset]
+  DOCS --> BP[scripts/build_paper.py] --> PDF[paper/paper.pdf]
+```
+
+## Examples: inputs, outputs and ground truth
+
+**One concrete input → output, compared with RAM ground truth** (agent 1111, held-out game 10000, step 250, chosen
+before looking). Panel (a) is the screen with the RAM-decoded positions; (b) is the stacked 4×84×84 grayscale input the
+network actually receives; (c) is the network's output, the probability of each of the 9 actions, for the unsteered
+network and for each frozen intervention applied to the *same* input. At this step every arm puts almost all
+probability on the action the agent took; the interventions only shift the unlikely actions (log scale). Their effects
+show up as rates over many steps, not as single flipped decisions. Same figure for
+[agent 2222](figures/io_example_appo_2222.png) and [agent 3333](figures/io_example_appo_3333.png).
+
+![Input-output example: screen with RAM ground truth, network input frames, action probabilities with and without each intervention](figures/io_example_appo_1111.png)
+
+**What the two agent-1111 candidates look at** (occlusion maps: how much the unit's activation drops when a patch of
+the input is greyed out, averaged over its 50 top states):
+
+| fc 453 (ablation candidate) | conv3 channel 18 at cell (5,6) (patch candidate) |
+|---|---|
+| <img src="figures/occlusion_appo_1111_fc453_ablate.png" alt="occlusion map of fc 453" width="380"> | <img src="figures/occlusion_appo_1111_c3_ch18_cell56.png" alt="occlusion map of conv3 channel 18" width="380"> |
+
+**Expected vs observed: is there a "no-go zone"?** If the conv3 patch created a local no-go zone, the agent would stop
+visiting the outlined cell while the rest of the maze stayed the same. Instead, occupancy shifts across the whole maze,
+and the most vacated region is the bottom-left, not the outlined bottom-right cell (the specificity map in the
+[Highlights](#highlights) shows the same for approach rates).
 
 ![where the agent goes with and without the patch](figures/occupancy_appo_1111_c3_ch18_cell56.png)
 
-## Results
+**Videos: method, ablation and controls** (baseline on the left, intervention on the right, same game seed; the
+outlined square is the patched conv3 cell). The two steering videos shown above, agent 1111's conv3 patch and agent
+3333's, are not repeated here.
+
+| fc 453 zero-ablated (ablation candidate, agent 1111) | median null channel for the conv3 patch (control, agent 1111) | fc 188 clamped (positive control, agent 1111) |
+|---|---|---|
+| <img src="figures/video_appo_1111_fc453_ablate.gif" alt="fc 453 ablation video" width="300"> | <img src="figures/video_appo_1111_c3_ch18_cell56_null_median.gif" alt="median null channel video" width="300"> | <img src="figures/video_appo_1111_fc188_clamp.gif" alt="positive control video" width="300"> |
+
+The median null unit is the null whose primary effect is the median of its null distribution, a fixed rule chosen
+before the videos were rendered. All videos as MP4 (500 steps each):
+- agent 1111: [conv3 ch 18 patch](figures/video_appo_1111_c3_ch18_cell56.mp4),
+  [its median null](figures/video_appo_1111_c3_ch18_cell56_null_median.mp4),
+  [fc 453 ablation](figures/video_appo_1111_fc453_ablate.mp4),
+  [its median null](figures/video_appo_1111_fc453_ablate_null_median.mp4),
+  [fc 188 positive control](figures/video_appo_1111_fc188_clamp.mp4);
+- agent 2222: [conv3 ch 3 patch](figures/video_appo_2222_c3_ch3_cell00.mp4),
+  [its median null](figures/video_appo_2222_c3_ch3_cell00_null_median.mp4),
+  [fc 379 ablation](figures/video_appo_2222_fc379_ablate.mp4),
+  [its median null](figures/video_appo_2222_fc379_ablate_null_median.mp4);
+- agent 3333: [conv3 ch 46 patch](figures/video_appo_3333_c3_ch46_cell56.mp4),
+  [its median null](figures/video_appo_3333_c3_ch46_cell56_null_median.mp4),
+  [fc 351 ablation](figures/video_appo_3333_fc351_ablate.mp4),
+  [its median null](figures/video_appo_3333_fc351_ablate_null_median.mp4).
+
+**Every neuron, interactively:** the [microscope](https://burnycoder.github.io/pacman-reinforcement-learning-neuron-mechanistic-interpretability/)
+shows each alive fc neuron's top and bottom frames, its label against the RAM features and its action votes.
+
+## Results in detail
 
 ### Models
 <!-- BEGIN:models -->
@@ -156,6 +399,11 @@ H1 test (agent minus random directions): 0.6% [0.2%, 0.6%]; H1 supported. One-jo
 <!-- END:h1_appo_1111 -->
 
 ![one-job fraction](figures/clean_fraction_appo_1111.png)
+
+Each unit's R² from all features (x) against its best single feature (y); one-job units sit in the upper-right
+wedge. The trained agent's units are mostly well explained by all features together but by no single one:
+
+![R² from all features vs best single feature, trained agent vs random directions](figures/r2_scatter_appo_1111.png)
 
 ### Steering (H2; held-out games; candidates vs matched null units; positive control)
 <!-- BEGIN:steer_appo_1111 -->
@@ -209,35 +457,22 @@ Between-game dependence: the held-out games fall into 4 start-state clusters (si
 | conv3 channel 18 set to its p99 at cell (5,6) | 0.125 | 2.44 | -9.39 | -6.00 | < 0.0001 |
 <!-- END:specificity_appo_1111 -->
 
-**In plain language.**
-- **Labels.** Single game facts are not how this agent's neurons are organised. Many neurons are better described
-  as "Ms. Pac-Man is around here, heading this way" than as "a ghost is near" (an exploratory, post-hoc finding).
-  Random directions in the same layer are about equally (un)clean, and an untrained network scores *higher*, because
-  its one-job units all follow the maze id (plausibly through the wall colour, which differs between mazes).
-- **Steering, where it worked.** Patching one conv3 unit changed behaviour more than any of 63 other channels at the
-  same spot. Removing fc 453 cut "go up toward an edible ghost", mostly in that situation and more than any of 99
-  random removals.
-- **Steering, where it is weaker than it first looked.** The conv3 patch is also the strongest jolt at that spot.
-  It makes the agent head toward almost *every* part of the maze less often, rather than avoid the patched spot.
-- **Steering, where it failed.** No intervention improved play. Every candidate raised deaths. fc 453 did not
-  reduce ghosts eaten per power pill significantly.
-- More: [summary of all experiments](reports/00_summary.md), with a glossary and a layman explanation.
+### Replication (H3; agents 2222 and 3333; frozen rules)
+<!-- BEGIN:h3 -->
+| rule (frozen on agent 1111) | agent | selected unit | primary metric Δ [95% CI] | Holm p (within agent) | null units at least as strong | passes |
+|---|---|---|---|---|---|---|
+| zero-ablate the fc unit most needed for approaching edible ghosts | appo_2222 | fc neuron 379 zero-ablated | -0.101 [-0.167, -0.036] | 0.0025 | 0 of 99 | yes |
+| zero-ablate the fc unit most needed for approaching edible ghosts | appo_3333 | fc neuron 351 zero-ablated | 0.190 [0.071, 0.301] | 0.9992 | 99 of 99 | no |
+| set the most repelling conv3 (channel, cell) to its p99 | appo_2222 | conv3 channel 3 set to its p99 at cell (0, 0) | -0.034 [-0.043, -0.026] | 0.0002 | 0 of 63 | yes |
+| set the most repelling conv3 (channel, cell) to its p99 | appo_3333 | conv3 channel 46 set to its p99 at cell (5, 6) | -0.216 [-0.232, -0.200] | 0.0002 | 0 of 63 | yes |
+
+A rule replicates if its unit passes H2 criteria 1-2 in both agents and the within-agent Holm p-values stay < 0.05 after a further Holm correction over the two agents (preregistration §7, "Holm over seeds"). Preregistration §7 defines H3 only for candidates that passed H2; fc 453 failed H2 in agent 1111, so the fc-ablation rule's replication is exploratory. p = 0.0001 is the smallest attainable value of the 10,000-permutation sign-flip test (1/10,001); 0.0002 is that floor after Holm over 2 tests, so it means p ≤ that value. Post hoc (`specificity` phase): the conv3 rule picks the most repelling patch of the open-loop screen, and that patch's open-loop KL ranks 1 of 64 (appo_1111), 1 of 64 (appo_2222), 1 of 64 (appo_3333) among the channels at its cell, so the 63 null channels are all weaker open-loop perturbations; beating them does not show that the effect is specific to that channel's content.
+<!-- END:h3 -->
+
+Per-agent tables (H1, steering, off-target, specificity) for agents 2222 and 3333 are in
+[reports/05_replication.md](reports/05_replication.md).
 
 ## Method
-```mermaid
-flowchart LR
-  A[Atari Ms. Pac-Man<br/>ALE, sticky actions 0.25] -->|RGB 210x160| B[Wrappers: noop, max-skip 4,<br/>episodic life, 84x84 gray, stack 4]
-  B --> C[conv1 32@8x8 s4] --> D[conv2 64@4x4 s2] --> E[conv3 64@3x3 s1<br/>64 channels x 7x7]
-  E --> F[fc 512 ReLU<br/>neurons audited]
-  F --> G[policy logits 9]
-  F --> H[value]
-  A -->|RAM 128 bytes| I[Ground truth: ghosts, edible,<br/>pellets, maze BFS graph]
-  I --> J[Audit: R2 single vs all features,<br/>controls, poles, top frames]
-  F --> J
-  E --> K[Interventions: ablate, clamp,<br/>single-cell patch]
-  F --> K
-  K --> L[Closed-loop play, paired seeds,<br/>matched null units]
-```
 
 1. **Fidelity** ([report](reports/01_fidelity.md)). The closest released stack (sample-factory 2.0.3, gym 0.26.2,
    ale-py 0.8.1) runs Sample Factory's gym Atari path in WSL and produces a golden trajectory. Our Windows environment
@@ -264,7 +499,29 @@ flowchart LR
 6. **Replication** ([report](reports/05_replication.md)) on agents 2222 and 3333, with selection rules frozen in
    advance.
 
-What happens when you run it:
+### Run matrix
+No model is trained in this repository: all three agents are public pretrained checkpoints, and the untrained control
+network is a fresh orthogonal initialisation of the same architecture (`model.orthogonal_init_like`). The runs are
+games played by these fixed networks, with or without an intervention, and analyses of the recorded games. Game counts
+come from `config.py` and `results/candidates.json` (`n_baseline`, `n_candidate`, `n_null`).
+
+| # | run (phase) | agents | games and seeds | network and intervention | output | split |
+|---|---|---|---|---|---|---|
+| 1 | fidelity gate (`fidelity`, `tests/test_fidelity.py`) | 1111 | golden Sample Factory trajectory, <!--n:fid_steps-->446<!--/n--> steps, no sticky actions | pretrained, none | `results/fidelity.json` | – |
+| 2 | discovery games (`collect-discovery`) | 1111, 2222, 3333 | 100 games, seeds 0–99, sticky p = 0.25 | pretrained, none; the untrained network's activations are recorded on the same states | `DATA_DIR/rollouts/<agent>/discovery` | discovery |
+| 3 | no-sticky stochasticity check (`STICKY=0`) | 1111 | 100 games, seeds 0–99, no sticky actions | pretrained, none | `*_nosticky` files | discovery |
+| 4 | audit and exploratory analyses (`ground-truth`, `audit`, `conjunctions`; 1111 also `conv3-states`, `dose-screen`) | all | recorded discovery games (split halves) | correlational, no intervention | `results/audit_*.json` etc. | discovery |
+| 5 | open-loop screens (`screen`) | all | recorded discovery states | every conv3 (channel, cell) patch and every fc ablation, computed exactly without play | `results/screen_*.json` | discovery |
+| 6 | closed-loop pilots (`pilot`) | 1111 | 30 games, seeds 0–29 | pilot specs | `results/pilot_appo_1111.json` | discovery |
+| 7 | held-out baseline (`collect-heldout`) | all | 100 games, seeds 10000–10099 | pretrained, none; the untrained network's activations are recorded on the same states | `DATA_DIR/rollouts/<agent>/heldout` | held-out |
+| 8 | candidate arms (`confirm`) | all | 2 frozen candidates × 50 games, seeds 10000–10049 | fc zero-ablation; conv3 single-cell patch to p99 | `results/confirm_*.json` | held-out |
+| 9 | null arms (`confirm`) | all | 99 fc nulls and 63 conv3 nulls × 20 games, seeds 10000–10019 | the candidate's intervention on other units | `results/confirm_*.json` | held-out |
+| 10 | positive control (`confirm`) | 1111 | 50 games, seeds 10000–10049 | fc 188 clamped to its p99 | `results/confirm_appo_1111.json` | held-out |
+| 11 | A/A pairing check (`aa-control`) | all | 50 games, seeds 10000–10049 | none, played in the steering runner | `results/aa_control_*.json` | held-out |
+| 12 | post-hoc checks (`offtarget`, `attribution`, `occupancy`, `specificity`, `claim-checks`) | all | the arms above | analyses only | `results/*_<agent>.json` | both |
+| 13 | videos and input-output example (`videos`) | all | game 10000, steps 0–499 (example: step 250) | candidates, median nulls, positive control | `figures/video_*`, `figures/io_example_*` | held-out |
+
+### What happens when you run it
 - `collect-discovery` / `collect-heldout` play games in `NUM_WORKERS` (default 12) worker processes with 3
   concurrent games each, and batch observations through the network on the GPU.
 - Each finished game is written to `DATA_DIR/rollouts/<agent>/<split>/seed_*.npz`: RAM, actions, logits, conv3
@@ -272,8 +529,9 @@ What happens when you run it:
 - `audit`, `screen`, `pilot`, `h1`, `confirm` and the other analysis phases read those files and write small JSON
   summaries to `results/` ([docs/pipeline.md](docs/pipeline.md) lists every phase).
 - `report` turns `results/` into every results table, inline number and static figure in this README, the reports
-  and the paper. Videos come from the `videos` phase, the PDF from `scripts/build_paper.py`. The numbers inside the
-  frozen preregistration files were written by hand before any results existed.
+  and the paper, including the architecture diagram, the score graph, the X/Twitter card and the poster. Videos and
+  the input-output examples come from the `videos` phase, the PDF from `scripts/build_paper.py`. The numbers inside
+  the frozen preregistration files were written by hand before any results existed.
 - `site` re-renders top-activating frames by deterministic replay for the microscope.
 
 ## Setup and usage
@@ -306,6 +564,33 @@ uv run python -m pacneuron.pipeline --phase collect-heldout,h1,confirm,videos,re
   `DEVICE=cpu` in `.env` to run on CPU, which is slower. A full run per agent takes a few hours, dominated by the
   null-unit steering arms.
 
+**The full study, phase by phase.** The two commands above are the minimal path for agent 1111. The complete
+sequence, as run for every number in this README:
+1. Agent 1111, discovery and exploratory phases (its candidates are already frozen in `results/candidates.json`):
+   ```bash
+   uv run python -m pacneuron.pipeline --phase collect-discovery,stochasticity,ground-truth,audit,conjunctions,conv3-states,dose-screen,screen,pilot,maze-frame --seed 1111
+   ```
+2. Replication agents (2222, then 3333): discovery phases, then derive the candidates with the frozen rules.
+   ```bash
+   uv run python -m pacneuron.pipeline --phase collect-discovery,stochasticity,ground-truth,audit,conjunctions,screen,derive-candidates --seed 2222
+   ```
+   Commit `results/candidates_appo_2222.json` before any held-out phase: the preregistration lock checks it.
+3. Every agent, held-out confirmatory and post-hoc phases:
+   ```bash
+   uv run python -m pacneuron.pipeline --phase collect-heldout,h1,confirm,offtarget,attribution,occupancy,specificity,aa-control,claim-checks,videos --seed 1111
+   ```
+4. Tables, numbers and figures for all agents (`report` reads every agent's results whatever `--seed` is), then the
+   microscope data, one agent per call (repeat `site` with `--seed 2222` and `--seed 3333`):
+   ```bash
+   uv run python -m pacneuron.pipeline --phase report,site --seed 1111
+   ```
+5. Paper PDF (needs [pandoc](https://pandoc.org) and a xelatex engine):
+   ```bash
+   uv run python scripts/build_paper.py
+   ```
+6. Optional: upload results to Hugging Face (`--phase publish-hf`, needs a token at `HF_TOKEN_PATH`). The microscope
+   in `site/` is deployed to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` that changes it.
+
 ## Features
 - Re-implementation of Sample Factory's Atari agent with no Sample Factory dependency on Windows. Observations
   are bit-exact against Sample Factory's gym Atari path; logits agree to 1.1e-5 on CPU.
@@ -314,6 +599,15 @@ uv run python -m pacneuron.pipeline --phase collect-heldout,h1,confirm,videos,re
 - Goodfire-style neuron audit with three controls and game-cluster bootstrap CIs.
 - Exact open-loop screens and closed-loop steering with paired seeds, matched nulls and an A/A pairing check.
 - Preregistration lock, a single-command report regeneration, and an interactive GitHub Pages microscope.
+- Generated summary figures: a paper-style architecture diagram, a game-score graph, an X/Twitter summary card and a
+  conference poster (all from `results/`), plus side-by-side videos of candidates, median null units and the positive
+  control, and an input-output example with RAM ground truth for each agent.
+- Tests that every marked number in the docs has a generated value and that every summary figure renders.
+
+## Technologies
+- PyTorch 2.14 (CUDA 13.0), Gymnasium 1.4, ale-py 0.12, OpenCV.
+- NumPy, SciPy, scikit-learn, joblib, Matplotlib, Pillow, imageio.
+- Hugging Face Hub, uv, pytest, GitHub Actions and Pages.
 
 ## Repository layout
 - `src/pacneuron/`:
@@ -324,15 +618,70 @@ uv run python -m pacneuron.pipeline --phase collect-heldout,h1,confirm,videos,re
   - `phases.py`, `pipeline.py`: entry points;
   - `report.py`, `viz.py`, `render.py`, `export.py`: outputs;
   - `prereg.py`: the preregistration lock.
-- `tests/`: the fidelity gate and unit tests (planted neurons, statistics calibration, intervention algebra).
+- `tests/`: the fidelity gate and unit tests (planted neurons, statistics calibration, intervention algebra), plus
+  checks of the doc markers and the summary figures.
 - `reports/`: the preregistration, its addendum, one report per experiment, and the summary.
 - `paper/`: the paper (Markdown → PDF). `site/`: the microscope. `docs/`: documentation. `results/`: JSON
   results. `figures/`: generated figures and videos.
 
-## Technologies
-- PyTorch 2.14 (CUDA 13.0), Gymnasium 1.4, ale-py 0.12, OpenCV.
-- NumPy, SciPy, scikit-learn, joblib, Matplotlib, Pillow, imageio.
-- Hugging Face Hub, uv, pytest, GitHub Actions and Pages.
+## To-do
+Planned next steps; the first five are listed as "planned but not done" in
+[reports/00_summary.md](reports/00_summary.md#planned-items-not-done).
+- [ ] An input-pixel counterfactual for the top candidates (repaint ghosts as frightened in the observation), to
+  separate ghost appearance from correlated game state.
+- [ ] A per-ghost "visible in the observation" flag (Atari sprite flicker can hide a ghost that RAM reports).
+- [ ] Training dynamics over the 36 milestone checkpoints of agent 1111. This would also give the training-curve
+  (loss and reward over training) figures this repository cannot draw today, because it trains nothing.
+- [ ] Replication on agents trained with other algorithms (Stable-Baselines3 DQN/PPO).
+- [ ] The OCAtari cross-check of RAM decoding (blocked by OCAtari's `numpy < 2` pin; older releases untried).
+- [ ] Measure the input difference between Sample Factory's envpool path, most likely used in training, and the gym
+  path rebuilt here (erratum 17).
+- [ ] Strength-matched controls for the conv3 patches: null channels matched on open-loop KL instead of all 63
+  channels at the cell, since each passing patch is the strongest perturbation at its cell.
+
+## Glossary
+| term | in plain words | technical meaning |
+|---|---|---|
+| Reward-only RL / no imitation learning | The agent learned by trial and error from the game score, not by copying people. | Trained on the environment reward alone, with no human demonstrations. |
+| APPO | The training algorithm behind these agents. | Asynchronous Proximal Policy Optimization ([Schulman et al. 2017](https://arxiv.org/abs/1707.06347); Sample Factory's implementation: [Petrenko et al. 2020](https://arxiv.org/abs/2006.11751)), an actor-critic algorithm. |
+| Nature-CNN | The standard small image network for Atari. | Three conv layers (32, 64, 64 filters) and a 512-unit fc layer, as in [Mnih et al. 2015](https://www.nature.com/articles/nature14236); Sample Factory's `convnet_atari`. |
+| fc unit / neuron | One of the 512 "neurons" that summarise the screen before the agent picks an action. | One of the 512 hidden units after the conv layers; its ReLU output feeds the action and value heads linearly. |
+| conv3 channel / cell | A detector in the last image layer, looking at one patch of the screen. | One of 64 feature maps of the last conv layer; a cell is one of its 7×7 positions. Each cell sees a 36×36-pixel window of the 84×84 input. |
+| Pole | One side of a neuron: what turns it on, or what turns it off. | The positive pole is "what makes it fire"; the negative pole is "what suppresses it". |
+| Alive unit | A neuron that fires at least occasionally. | Active (post-ReLU > 0) on at least 0.1% of in-control discovery steps. |
+| One job / clean unit | A neuron that mostly tracks a single game fact. | The features together explain ≥ 30% of the unit's variance (R²_all), and the best single feature explains ≥ 70% of that. |
+| R² (out-of-sample) | How well we can predict a neuron from game facts, on games we did not fit on. | The fraction of a unit's variance predicted on games not used for fitting ([scikit-learn `r2_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.r2_score.html)). |
+| R²_all / gradient-boosting ceiling | How predictable a neuron is from all game facts at once. | Out-of-sample R² of a `HistGradientBoostingRegressor` on all 40 features ([scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingRegressor.html)). |
+| Place × heading | "Where Ms. Pac-Man is, and which way she faces." | A lookup table over her maze lattice node × heading (up to 1,008 bins), fitted on one half of the discovery games. |
+| Privileged basis | Whether single neurons are easier to read than random mixtures of them. | Individual neurons are more interpretable than random directions in the same layer. |
+| Random directions / non-negative mixtures / untrained network | Fake "neurons" used as yardsticks. | Controls (a), (b), (c): random orthonormal directions of the fc layer, random non-negative combinations of fc units, and an untrained network of the same architecture on the same states. |
+| DLA (direct logit attribution) | How strongly a neuron votes for each action. | A unit's weight column in the policy head ([Elhage et al. 2021](https://transformer-circuits.pub/2021/framework/index.html)). |
+| Stratified AUROC | Whether a neuron separates "yes" from "no" cases of a fact once obvious confounders are held fixed. | Size-weighted mean AUROC within strata (frightened mode × 3×3 player region) that contain both classes (`attribution.stratified_auroc`). |
+| Unique R² | How much a fact adds beyond all the others. | Drop in R² when that feature is removed from the full model. |
+| Occlusion map | Which part of the screen a neuron relies on. | Mean activation drop when a 12×12 patch (stride 6) of all four stacked input frames is replaced by the normaliser's mean frame ([Zeiler & Fergus 2014](https://arxiv.org/abs/1311.2901)). |
+| Ablate / clamp / patch | Switch a unit off, fix it at a value, or set one detector at one screen position. | Zero-ablation of an fc unit; clamping an fc unit to its p99; setting one conv3 (channel, cell) to its p99 (`model.Intervention`). |
+| p99 | A strong but natural activation level. | The unit's 99th-percentile activation on discovery steps. |
+| Open-loop screen / KL | How much an edit changes the agent's choices on recorded states, without letting it play on. | The edit's effect on the policy computed on recorded states; KL = mean Kullback-Leibler divergence between edited and unedited action distributions. |
+| Closed loop | Letting the edited agent actually play. | The intervention is applied at every step of new games, so its effect compounds through the agent's own trajectory. |
+| Approach rate | How often Ms. Pac-Man gets closer to a given spot. | Share of in-control steps on which the maze (BFS) distance to the cell's target node shrinks within 8 steps (`metrics.approach_rate`). |
+| Lattice node / target node | A point on the maze's grid of corridors; the point nearest a conv3 cell. | Node of the maze lattice graph; the target node is the main-component node nearest the centre of the cell's receptive field. |
+| Frightened mode / edible ghost | After a power pill, ghosts turn blue and can be eaten. | Bit 7 of `ram[1+i]` marks ghost i as edible; the low six bits of `ram[116]` are the countdown. |
+| Sticky actions | Some randomness: sometimes the game repeats the last move. | With probability 0.25 the emulator (ALE) repeats the previous action ([Machado et al. 2018](https://arxiv.org/abs/1709.06009)). |
+| Discovery / held-out split | Games used to choose what to test vs fresh games used only to test it. | Policy-RNG seeds 0–99 vs 10000–10099; held-out data may be read only after the candidates are frozen (`pacneuron.prereg`). |
+| Preregistration | Writing down the tests and what would count as failure before seeing the data. | [reports/preregistration.md](reports/preregistration.md) and its [addendum](reports/preregistration_addendum.md), locked by hashes. |
+| H1 / H2 / H3 | The three preregistered hypotheses. | H1: the agent has more one-job units than random directions. H2: a frozen intervention moves its metric in the predicted direction, significantly and beyond the null units' 95th percentile. H3: frozen selection rules replicate in agents 2222 and 3333. |
+| Paired design / common random numbers | Steered and normal games start the same way and share their dice rolls. | Steered and baseline games share the game seed (start state, random draws), so differences are due to the intervention. An unsteered A/A arm confirms that the same seed replays the same game. |
+| A/A arm | A check that "same seed" really gives the same game. | Unsteered games played through the steering runner and compared with the baseline game of the same seed. |
+| Null units | Other neurons given the same edit, as a fairness check. | Other units given the same kind of intervention: 99 random alive fc units for fc candidates, and all 63 other channels at the same cell (each at its own p99) for conv3 candidates. A specific effect must beat their 95th percentile. |
+| Positive control | An edit whose effect is known in advance, to check the test can detect effects. | fc 188 clamped to its p99: mathematically a near-constant logit bias against UP, so the UP-action rate must fall. |
+| Secondary metric | An extra, more specific outcome measured alongside the main one. | For fc candidates, P(move in direction d) when the nearest edible ghost is in d (`action_given_trigger`). |
+| Δ and 95% CI | The change caused by the edit, and its uncertainty range. | Mean paired difference (steered − baseline) with a bootstrap 95% confidence interval. |
+| Sign-flip permutation test | A test of whether the change could be chance. | Randomly flips the signs of the paired differences 10,000 times; the smallest attainable p is 1/10,001. |
+| Holm correction | A stricter p-value when testing several things at once. | Controls the chance of any false positive across several tested candidates ([Holm 1979](https://www.jstor.org/stable/4615733)). |
+| BH q | A milder correction for the side-effect tests. | Benjamini-Hochberg false-discovery-rate adjusted p-value ([Benjamini & Hochberg 1995](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)). |
+| ICC / design effect | How much games that start alike move together, and how that widens error bars. | Intraclass correlation of paired Δ within start-state clusters; design effect = 1 + (mean cluster size − 1) × ICC. |
+| In control | Steps where Ms. Pac-Man is actually moving. | Ms. Pac-Man's position changed between t−1 and t or between t and t+1. This excludes death animations, ready screens, level transitions and standstills. |
+| TF32 | A faster, slightly less exact number format on NVIDIA GPUs. | PyTorch's default cuDNN TensorFloat-32 convolutions, which change logits by up to <!--n:fid_logit_gpu-->4.5e-02<!--/n--> here. |
 
 ## Related work
 - Saliency on Atari agents including Ms. Pac-Man: [Greydanus et al. 2018](https://arxiv.org/abs/1711.00138).

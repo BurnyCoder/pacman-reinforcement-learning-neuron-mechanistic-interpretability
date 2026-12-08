@@ -150,6 +150,13 @@ no published work has steered individual neurons of a reward-trained Ms. Pac-Man
 
   Appendix A has the details.
 
+![Architecture of the agents and of the study. Four stacked 84×84 grayscale frames pass through three conv layers
+(conv3: 64 channels on a 7×7 grid of cells) and a 512-unit fc layer to 9 action logits and a value. The console RAM
+gives the ground-truth features for the audit of the fc units (H1, Section 3.4). Orange marks the two intervention
+sites: one conv3 (channel, cell) set to its p99, or one fc unit ablated or clamped, applied in closed-loop games paired
+by seed with the unsteered baseline and compared with null units given the same edit (H2 and H3, Section 3.5). Layer
+shapes are read from the model by the `report` phase.](../figures/architecture.png)
+
 ## 3.2 Ground truth
 
 - **RAM decoding** follows OCAtari and AtariARI.
