@@ -145,14 +145,14 @@ units given the same intervention (H2).
 **H2: steering** (Δ = steered − baseline on the same seeds; "nulls as strong" counts null units whose effect is at
 least as large in the predicted direction; game score and deaths are off-target costs):
 
-| agent | intervention (method) | preregistered metric, predicted direction | baseline → steered | Δ [95% CI] | nulls as strong | Holm p | H2 | game score Δ [95% CI] | deaths per 1,000 steps Δ [95% CI] |
-|---|---|---|---|---|---|---|---|---|---|
-| appo_1111 | fc 453 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_1111:fc453_ablate:base-->0.294<!--/n--> → <!--n:appo_1111:fc453_ablate:arm-->0.228<!--/n--> | <!--n:appo_1111:fc453_ablate:delta-->-0.066 [-0.192, 0.101]<!--/n--> | <!--n:appo_1111:fc453_ablate:null_ge-->0<!--/n--> of <!--n:appo_1111:fc453_ablate:null_n-->99<!--/n--> | <!--n:appo_1111:fc453_ablate:p-->0.2280<!--/n--> | <!--n:appo_1111:fc453_ablate:pass-->fails<!--/n--> | <!--n:appo_1111:fc453_ablate:return-->-1619 [-2194, -1056]<!--/n--> | <!--n:appo_1111:fc453_ablate:deaths_per_1k-->1.1 [0.7, 1.5]<!--/n--> |
-| appo_1111 | conv3 ch 18 at cell (5,6) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_1111:c3_ch18_cell56:base-->0.424<!--/n--> → <!--n:appo_1111:c3_ch18_cell56:arm-->0.361<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:delta-->-0.063 [-0.077, -0.050]<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:null_ge-->0<!--/n--> of <!--n:appo_1111:c3_ch18_cell56:null_n-->63<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:p-->0.0002<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:pass-->passes<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:return-->-2490 [-2990, -2005]<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:deaths_per_1k-->4.2 [3.3, 5.1]<!--/n--> |
-| appo_2222 | fc 379 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_2222:fc379_ablate:base-->0.463<!--/n--> → <!--n:appo_2222:fc379_ablate:arm-->0.362<!--/n--> | <!--n:appo_2222:fc379_ablate:delta-->-0.101 [-0.167, -0.036]<!--/n--> | <!--n:appo_2222:fc379_ablate:null_ge-->0<!--/n--> of <!--n:appo_2222:fc379_ablate:null_n-->99<!--/n--> | <!--n:appo_2222:fc379_ablate:p-->0.0025<!--/n--> | <!--n:appo_2222:fc379_ablate:pass-->passes<!--/n--> | <!--n:appo_2222:fc379_ablate:return-->-2513 [-3180, -1897]<!--/n--> | <!--n:appo_2222:fc379_ablate:deaths_per_1k-->1.1 [0.9, 1.4]<!--/n--> |
-| appo_2222 | conv3 ch 3 at cell (0,0) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_2222:c3_ch3_cell00:base-->0.430<!--/n--> → <!--n:appo_2222:c3_ch3_cell00:arm-->0.396<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:delta-->-0.034 [-0.043, -0.026]<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:null_ge-->0<!--/n--> of <!--n:appo_2222:c3_ch3_cell00:null_n-->63<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:p-->0.0002<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:pass-->passes<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:return-->-3364 [-4007, -2774]<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:deaths_per_1k-->3.5 [3.0, 4.1]<!--/n--> |
-| appo_3333 | fc 351 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_3333:fc351_ablate:base-->0.660<!--/n--> → <!--n:appo_3333:fc351_ablate:arm-->0.850<!--/n--> | <!--n:appo_3333:fc351_ablate:delta-->0.190 [0.071, 0.301]<!--/n--> | <!--n:appo_3333:fc351_ablate:null_ge-->99<!--/n--> of <!--n:appo_3333:fc351_ablate:null_n-->99<!--/n--> | <!--n:appo_3333:fc351_ablate:p-->0.9992<!--/n--> | <!--n:appo_3333:fc351_ablate:pass-->fails<!--/n--> | <!--n:appo_3333:fc351_ablate:return-->-2700 [-3373, -2050]<!--/n--> | <!--n:appo_3333:fc351_ablate:deaths_per_1k-->1.9 [1.3, 2.4]<!--/n--> |
-| appo_3333 | conv3 ch 46 at cell (5,6) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_3333:c3_ch46_cell56:base-->0.440<!--/n--> → <!--n:appo_3333:c3_ch46_cell56:arm-->0.224<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:delta-->-0.216 [-0.232, -0.200]<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:null_ge-->0<!--/n--> of <!--n:appo_3333:c3_ch46_cell56:null_n-->63<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:p-->0.0002<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:pass-->passes<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:return-->-4486 [-5151, -3858]<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:deaths_per_1k-->15.4 [14.1, 16.7]<!--/n--> |
+| agent | intervention (method) | preregistered metric, predicted direction | baseline → steered | Δ [95% CI] | nulls as strong | Holm p | H2 | game score Δ [95% CI] | deaths per 1,000 steps Δ [95% CI] | in plain words |
+|---|---|---|---|---|---|---|---|---|---|---|
+| appo_1111 | fc 453 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_1111:fc453_ablate:base-->0.294<!--/n--> → <!--n:appo_1111:fc453_ablate:arm-->0.228<!--/n--> | <!--n:appo_1111:fc453_ablate:delta-->-0.066 [-0.192, 0.101]<!--/n--> | <!--n:appo_1111:fc453_ablate:null_ge-->0<!--/n--> of <!--n:appo_1111:fc453_ablate:null_n-->99<!--/n--> | <!--n:appo_1111:fc453_ablate:p-->0.2280<!--/n--> | <!--n:appo_1111:fc453_ablate:pass-->fails<!--/n--> | <!--n:appo_1111:fc453_ablate:return-->-1619 [-2194, -1056]<!--/n--> | <!--n:appo_1111:fc453_ablate:deaths_per_1k-->1.1 [0.7, 1.5]<!--/n--> | metric fell more than with any null ablation, but the CI includes 0: fails |
+| appo_1111 | conv3 ch 18 at cell (5,6) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_1111:c3_ch18_cell56:base-->0.424<!--/n--> → <!--n:appo_1111:c3_ch18_cell56:arm-->0.361<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:delta-->-0.063 [-0.077, -0.050]<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:null_ge-->0<!--/n--> of <!--n:appo_1111:c3_ch18_cell56:null_n-->63<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:p-->0.0002<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:pass-->passes<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:return-->-2490 [-2990, -2005]<!--/n--> | <!--n:appo_1111:c3_ch18_cell56:deaths_per_1k-->4.2 [3.3, 5.1]<!--/n--> | beat the baseline and all 63 null channels: passes |
+| appo_2222 | fc 379 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_2222:fc379_ablate:base-->0.463<!--/n--> → <!--n:appo_2222:fc379_ablate:arm-->0.362<!--/n--> | <!--n:appo_2222:fc379_ablate:delta-->-0.101 [-0.167, -0.036]<!--/n--> | <!--n:appo_2222:fc379_ablate:null_ge-->0<!--/n--> of <!--n:appo_2222:fc379_ablate:null_n-->99<!--/n--> | <!--n:appo_2222:fc379_ablate:p-->0.0025<!--/n--> | <!--n:appo_2222:fc379_ablate:pass-->passes<!--/n--> | <!--n:appo_2222:fc379_ablate:return-->-2513 [-3180, -1897]<!--/n--> | <!--n:appo_2222:fc379_ablate:deaths_per_1k-->1.1 [0.9, 1.4]<!--/n--> | beat the baseline and all 99 null ablations: passes |
+| appo_2222 | conv3 ch 3 at cell (0,0) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_2222:c3_ch3_cell00:base-->0.430<!--/n--> → <!--n:appo_2222:c3_ch3_cell00:arm-->0.396<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:delta-->-0.034 [-0.043, -0.026]<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:null_ge-->0<!--/n--> of <!--n:appo_2222:c3_ch3_cell00:null_n-->63<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:p-->0.0002<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:pass-->passes<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:return-->-3364 [-4007, -2774]<!--/n--> | <!--n:appo_2222:c3_ch3_cell00:deaths_per_1k-->3.5 [3.0, 4.1]<!--/n--> | beat the baseline and all 63 null channels: passes |
+| appo_3333 | fc 351 zero-ablated | ghosts eaten per power pill, ↓ | <!--n:appo_3333:fc351_ablate:base-->0.660<!--/n--> → <!--n:appo_3333:fc351_ablate:arm-->0.850<!--/n--> | <!--n:appo_3333:fc351_ablate:delta-->0.190 [0.071, 0.301]<!--/n--> | <!--n:appo_3333:fc351_ablate:null_ge-->99<!--/n--> of <!--n:appo_3333:fc351_ablate:null_n-->99<!--/n--> | <!--n:appo_3333:fc351_ablate:p-->0.9992<!--/n--> | <!--n:appo_3333:fc351_ablate:pass-->fails<!--/n--> | <!--n:appo_3333:fc351_ablate:return-->-2700 [-3373, -2050]<!--/n--> | <!--n:appo_3333:fc351_ablate:deaths_per_1k-->1.9 [1.3, 2.4]<!--/n--> | metric rose, opposite to the prediction: fails |
+| appo_3333 | conv3 ch 46 at cell (5,6) set to p99 | approach toward the cell's target node, ↓ | <!--n:appo_3333:c3_ch46_cell56:base-->0.440<!--/n--> → <!--n:appo_3333:c3_ch46_cell56:arm-->0.224<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:delta-->-0.216 [-0.232, -0.200]<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:null_ge-->0<!--/n--> of <!--n:appo_3333:c3_ch46_cell56:null_n-->63<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:p-->0.0002<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:pass-->passes<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:return-->-4486 [-5151, -3858]<!--/n--> | <!--n:appo_3333:c3_ch46_cell56:deaths_per_1k-->15.4 [14.1, 16.7]<!--/n--> | beat the baseline and all 63 null channels: passes |
 
 H2 per agent (at least one candidate passes): 1111 <!--n:appo_1111:h2_verdict-->supported<!--/n-->, 2222
 <!--n:appo_2222:h2_verdict-->supported<!--/n-->, 3333 <!--n:appo_3333:h2_verdict-->supported<!--/n-->. H3 replication
@@ -357,7 +357,7 @@ outlined square is the patched conv3 cell). The two steering videos shown above,
 | <img src="figures/video_appo_1111_fc453_ablate.gif" alt="fc 453 ablation video" width="300"> | <img src="figures/video_appo_1111_c3_ch18_cell56_null_median.gif" alt="median null channel video" width="300"> | <img src="figures/video_appo_1111_fc188_clamp.gif" alt="positive control video" width="300"> |
 
 The median null unit is the null whose primary effect is the median of its null distribution, a fixed rule chosen
-before the videos were rendered. All videos as MP4 (500 steps each):
+before the videos were rendered. The GIFs show every third step; all videos as MP4 (500 steps each, 15 fps):
 - agent 1111: [conv3 ch 18 patch](figures/video_appo_1111_c3_ch18_cell56.mp4),
   [its median null](figures/video_appo_1111_c3_ch18_cell56_null_median.mp4),
   [fc 453 ablation](figures/video_appo_1111_fc453_ablate.mp4),
@@ -469,7 +469,57 @@ Between-game dependence: the held-out games fall into 4 start-state clusters (si
 A rule replicates if its unit passes H2 criteria 1-2 in both agents and the within-agent Holm p-values stay < 0.05 after a further Holm correction over the two agents (preregistration §7, "Holm over seeds"). Preregistration §7 defines H3 only for candidates that passed H2; fc 453 failed H2 in agent 1111, so the fc-ablation rule's replication is exploratory. p = 0.0001 is the smallest attainable value of the 10,000-permutation sign-flip test (1/10,001); 0.0002 is that floor after Holm over 2 tests, so it means p ≤ that value. Post hoc (`specificity` phase): the conv3 rule picks the most repelling patch of the open-loop screen, and that patch's open-loop KL ranks 1 of 64 (appo_1111), 1 of 64 (appo_2222), 1 of 64 (appo_3333) among the channels at its cell, so the 63 null channels are all weaker open-loop perturbations; beating them does not show that the effect is specific to that channel's content.
 <!-- END:h3 -->
 
-Per-agent tables (H1, steering, off-target, specificity) for agents 2222 and 3333 are in
+<details>
+<summary><b>Agent 2222: H1 and steering tables</b> (held-out games)</summary>
+
+<!-- BEGIN:h1_appo_2222 -->
+| unit set (held-out, confirmatory) | units | one-job fraction [95% CI] | median R²_all | median best single R² |
+|---|---|---|---|---|
+| trained agent (fc units) | 380 | 1.1% [0.8%, 1.1%] | 0.731 | 0.027 |
+| random directions (control a) | 512 | 1.0% [0.4%, 1.4%] | 0.771 | 0.189 |
+| non-negative unit mixtures (control b) | 512 | 1.4% [1.2%, 1.6%] | 0.770 | 0.046 |
+| untrained network (control c) | 500 | 10.2% [6.6%, 13.2%] | 0.550 | 0.091 |
+
+H1 test (agent minus random directions): 0.1% [-0.3%, 0.5%]; H1 not supported. One-job units: agent 4 of 380, random directions 5 of 512. Secondary controls (not part of the verdict): agent minus non-negative mixtures -0.3% [-0.6%, -0.1%]; agent minus untrained network -9.1% [-12.4%, -5.5%].
+<!-- END:h1_appo_2222 -->
+
+<!-- BEGIN:steer_appo_2222 -->
+| intervention | primary metric (predicted sign) | baseline → steered | Δ [95% CI] | Holm p | above null 95th pct? | H2 |
+|---|---|---|---|---|---|---|
+| fc neuron 379 zero-ablated | ghosts_per_pill (−) | 0.463 → 0.362 | -0.101 [-0.167, -0.036] | 0.0025 | yes (null q95 0.027) | pass |
+| conv3 channel 3 set to its p99 at cell (0, 0) | approach (−) | 0.430 → 0.396 | -0.034 [-0.043, -0.026] | 0.0002 | yes (null q95 0.007) | pass |
+
+p = 0.0001 is the smallest attainable value of the 10,000-permutation sign-flip test (1/10,001); 0.0002 is that floor after Holm over 2 tests, so it means p ≤ that value.
+<!-- END:steer_appo_2222 -->
+
+</details>
+
+<details>
+<summary><b>Agent 3333: H1 and steering tables</b> (held-out games)</summary>
+
+<!-- BEGIN:h1_appo_3333 -->
+| unit set (held-out, confirmatory) | units | one-job fraction [95% CI] | median R²_all | median best single R² |
+|---|---|---|---|---|
+| trained agent (fc units) | 420 | 0.0% [0.0%, 0.0%] | 0.693 | 0.027 |
+| random directions (control a) | 512 | 0.0% [0.0%, 0.0%] | 0.761 | 0.187 |
+| non-negative unit mixtures (control b) | 512 | 0.0% [0.0%, 0.0%] | 0.736 | 0.055 |
+| untrained network (control c) | 501 | 10.4% [8.2%, 12.4%] | 0.546 | 0.096 |
+
+H1 test (agent minus random directions): 0.0% [0.0%, 0.0%]; H1 not supported. One-job units: agent 0 of 420, random directions 0 of 512. Secondary controls (not part of the verdict): agent minus non-negative mixtures 0.0% [0.0%, 0.0%]; agent minus untrained network -10.4% [-12.4%, -8.2%].
+<!-- END:h1_appo_3333 -->
+
+<!-- BEGIN:steer_appo_3333 -->
+| intervention | primary metric (predicted sign) | baseline → steered | Δ [95% CI] | Holm p | above null 95th pct? | H2 |
+|---|---|---|---|---|---|---|
+| fc neuron 351 zero-ablated | ghosts_per_pill (−) | 0.660 → 0.850 | 0.190 [0.071, 0.301] | 0.9992 | no (null q95 0.019) | fail |
+| conv3 channel 46 set to its p99 at cell (5, 6) | approach (−) | 0.440 → 0.224 | -0.216 [-0.232, -0.200] | 0.0002 | yes (null q95 0.012) | pass |
+
+p = 0.0001 is the smallest attainable value of the 10,000-permutation sign-flip test (1/10,001); 0.0002 is that floor after Holm over 2 tests, so it means p ≤ that value.
+<!-- END:steer_appo_3333 -->
+
+</details>
+
+The other per-agent tables for agents 2222 and 3333 (audit, robustness, off-target, attribution, specificity) are in
 [reports/05_replication.md](reports/05_replication.md).
 
 ## Method
@@ -645,7 +695,9 @@ Planned next steps; the first five are listed as "planned but not done" in
 | Reward-only RL / no imitation learning | The agent learned by trial and error from the game score, not by copying people. | Trained on the environment reward alone, with no human demonstrations. |
 | APPO | The training algorithm behind these agents. | Asynchronous Proximal Policy Optimization ([Schulman et al. 2017](https://arxiv.org/abs/1707.06347); Sample Factory's implementation: [Petrenko et al. 2020](https://arxiv.org/abs/2006.11751)), an actor-critic algorithm. |
 | Nature-CNN | The standard small image network for Atari. | Three conv layers (32, 64, 64 filters) and a 512-unit fc layer, as in [Mnih et al. 2015](https://www.nature.com/articles/nature14236); Sample Factory's `convnet_atari`. |
-| fc unit / neuron | One of the 512 "neurons" that summarise the screen before the agent picks an action. | One of the 512 hidden units after the conv layers; its ReLU output feeds the action and value heads linearly. |
+| Sample Factory / envpool path | The training library behind these agents, and the fast game engine it most likely used. | [Sample Factory](https://github.com/alex-petrenko/sample-factory) is a high-throughput RL library ([Petrenko et al. 2020](https://arxiv.org/abs/2006.11751)). Its envpool path runs Atari through [EnvPool](https://github.com/sail-sg/envpool) ([Weng et al. 2022](https://arxiv.org/abs/2206.10558)), which converts frames to grayscale before max-pooling and resizing; this repository rebuilds the gym path instead (erratum 17). |
+| Logits / policy head / value head | The agent's raw scores for each move, and its guess of future reward. | The policy head maps the 512 fc units linearly to 9 logits, whose softmax is the action distribution; the value head maps them to one number, the predicted return (the critic). |
+| fc unit / neuron | One of the 512 "neurons" that summarise the screen before the agent picks an action. | One of the 512 hidden units after the conv layers; its ReLU output (max(0, x)) feeds the action and value heads linearly. |
 | conv3 channel / cell | A detector in the last image layer, looking at one patch of the screen. | One of 64 feature maps of the last conv layer; a cell is one of its 7×7 positions. Each cell sees a 36×36-pixel window of the 84×84 input. |
 | Pole | One side of a neuron: what turns it on, or what turns it off. | The positive pole is "what makes it fire"; the negative pole is "what suppresses it". |
 | Alive unit | A neuron that fires at least occasionally. | Active (post-ReLU > 0) on at least 0.1% of in-control discovery steps. |
@@ -661,12 +713,13 @@ Planned next steps; the first five are listed as "planned but not done" in
 | Occlusion map | Which part of the screen a neuron relies on. | Mean activation drop when a 12×12 patch (stride 6) of all four stacked input frames is replaced by the normaliser's mean frame ([Zeiler & Fergus 2014](https://arxiv.org/abs/1311.2901)). |
 | Ablate / clamp / patch | Switch a unit off, fix it at a value, or set one detector at one screen position. | Zero-ablation of an fc unit; clamping an fc unit to its p99; setting one conv3 (channel, cell) to its p99 (`model.Intervention`). |
 | p99 | A strong but natural activation level. | The unit's 99th-percentile activation on discovery steps. |
-| Open-loop screen / KL | How much an edit changes the agent's choices on recorded states, without letting it play on. | The edit's effect on the policy computed on recorded states; KL = mean Kullback-Leibler divergence between edited and unedited action distributions. |
+| Open-loop screen / KL | How much an edit changes the agent's choices on recorded states, without letting it play on. | The edit's effect on the policy computed on recorded states; KL = mean Kullback-Leibler divergence between edited and unedited action distributions. For a conv3 patch it is exact and fast: changing one conv3 value changes the fc pre-activations by (new − old) × one column of the fc weights (a rank-1 update, `screen.patch_screen`). |
 | Closed loop | Letting the edited agent actually play. | The intervention is applied at every step of new games, so its effect compounds through the agent's own trajectory. |
 | Approach rate | How often Ms. Pac-Man gets closer to a given spot. | Share of in-control steps on which the maze (BFS) distance to the cell's target node shrinks within 8 steps (`metrics.approach_rate`). |
-| Lattice node / target node | A point on the maze's grid of corridors; the point nearest a conv3 cell. | Node of the maze lattice graph; the target node is the main-component node nearest the centre of the cell's receptive field. |
+| Lattice node / target node | A point on the maze's grid of corridors; the point nearest a conv3 cell. | Node of the maze lattice graph, extracted from the screen; maze distances are breadth-first-search (BFS) path lengths on this graph. The target node is the main-component node nearest the centre of the cell's receptive field. |
 | Frightened mode / edible ghost | After a power pill, ghosts turn blue and can be eaten. | Bit 7 of `ram[1+i]` marks ghost i as edible; the low six bits of `ram[116]` are the countdown. |
 | Sticky actions | Some randomness: sometimes the game repeats the last move. | With probability 0.25 the emulator (ALE) repeats the previous action ([Machado et al. 2018](https://arxiv.org/abs/1709.06009)). |
+| ALE / frameskip / emulator frame | The Atari emulator, and how often the agent gets to act. | The [Arcade Learning Environment](https://github.com/Farama-Foundation/Arcade-Learning-Environment) ([Bellemare et al. 2013](https://arxiv.org/abs/1207.4708)) emulates the console at 60 frames per second; with frameskip 4 the agent chooses an action every 4 emulator frames (one agent step), and the observation max-pools the last two. |
 | Discovery / held-out split | Games used to choose what to test vs fresh games used only to test it. | Policy-RNG seeds 0–99 vs 10000–10099; held-out data may be read only after the candidates are frozen (`pacneuron.prereg`). |
 | Preregistration | Writing down the tests and what would count as failure before seeing the data. | [reports/preregistration.md](reports/preregistration.md) and its [addendum](reports/preregistration_addendum.md), locked by hashes. |
 | H1 / H2 / H3 | The three preregistered hypotheses. | H1: the agent has more one-job units than random directions. H2: a frozen intervention moves its metric in the predicted direction, significantly and beyond the null units' 95th percentile. H3: frozen selection rules replicate in agents 2222 and 3333. |
@@ -675,13 +728,15 @@ Planned next steps; the first five are listed as "planned but not done" in
 | Null units | Other neurons given the same edit, as a fairness check. | Other units given the same kind of intervention: 99 random alive fc units for fc candidates, and all 63 other channels at the same cell (each at its own p99) for conv3 candidates. A specific effect must beat their 95th percentile. |
 | Positive control | An edit whose effect is known in advance, to check the test can detect effects. | fc 188 clamped to its p99: mathematically a near-constant logit bias against UP, so the UP-action rate must fall. |
 | Secondary metric | An extra, more specific outcome measured alongside the main one. | For fc candidates, P(move in direction d) when the nearest edible ghost is in d (`action_given_trigger`). |
-| Δ and 95% CI | The change caused by the edit, and its uncertainty range. | Mean paired difference (steered − baseline) with a bootstrap 95% confidence interval. |
+| Off-target effect | Damage the edit does to things it was not meant to change. | Paired Δ of game score, deaths and pellets per 1,000 steps, ghosts per power pill and in-control steps, tested two-sided with BH q (`offtarget` phase). |
+| Δ and 95% CI | The change caused by the edit, and its uncertainty range. | Mean paired difference (steered − baseline) with a bootstrap 95% confidence interval. The bootstrap resamples whole games (a game-cluster bootstrap), because steps within one game are not independent ([Field & Welsh 2007](https://doi.org/10.1111/j.1467-9868.2007.00593.x)). |
 | Sign-flip permutation test | A test of whether the change could be chance. | Randomly flips the signs of the paired differences 10,000 times; the smallest attainable p is 1/10,001. |
 | Holm correction | A stricter p-value when testing several things at once. | Controls the chance of any false positive across several tested candidates ([Holm 1979](https://www.jstor.org/stable/4615733)). |
 | BH q | A milder correction for the side-effect tests. | Benjamini-Hochberg false-discovery-rate adjusted p-value ([Benjamini & Hochberg 1995](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)). |
-| ICC / design effect | How much games that start alike move together, and how that widens error bars. | Intraclass correlation of paired Δ within start-state clusters; design effect = 1 + (mean cluster size − 1) × ICC. |
+| ICC / design effect | How much games that start alike move together, and how that widens error bars. | One-way intraclass correlation ICC(1) of paired Δ within start-state clusters ([Shrout & Fleiss 1979](https://doi.org/10.1037/0033-2909.86.2.420)); design effect = 1 + (m − 1) × ICC with the size-weighted mean cluster size m = Σnᵢ²/N (Kish 1965), the factor by which clustering inflates the variance of a mean. |
 | In control | Steps where Ms. Pac-Man is actually moving. | Ms. Pac-Man's position changed between t−1 and t or between t and t+1. This excludes death animations, ready screens, level transitions and standstills. |
 | TF32 | A faster, slightly less exact number format on NVIDIA GPUs. | PyTorch's default cuDNN TensorFloat-32 convolutions, which change logits by up to <!--n:fid_logit_gpu-->4.5e-02<!--/n--> here. |
+| Fidelity gate / golden trajectory | A check that our rebuild of the agent behaves exactly like the original. | A <!--n:fid_steps-->446<!--/n-->-step recording from real Sample Factory 2.0.3 (observations, actions, logits, values) that `tests/test_fidelity.py` replays: observations must match bit for bit and logits to about 1e-5 on CPU ([reports/01_fidelity.md](reports/01_fidelity.md)). |
 
 ## Related work
 - Saliency on Atari agents including Ms. Pac-Man: [Greydanus et al. 2018](https://arxiv.org/abs/1711.00138).
